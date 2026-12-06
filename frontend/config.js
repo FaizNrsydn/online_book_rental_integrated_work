@@ -7,7 +7,7 @@
   var isLocalHost = hostname === "localhost" || hostname === "127.0.0.1" || hostname === "";
 
   var LOCAL_API_BASE_URL = "/api";
-  var PRODUCTION_API_BASE_URL = "";
+  var PRODUCTION_API_BASE_URL = "https://ip-172-31-28-81.tail833b27.ts.net/api";
 
   var existing = window.BOOKRENT_CONFIG || {};
   var resolvedApiUrl = existing.API_BASE_URL;
