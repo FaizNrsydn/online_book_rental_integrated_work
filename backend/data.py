@@ -6,6 +6,7 @@ Credentials and revoked tokens are kept separately so password hashes are never
 returned by the User CRUD endpoints.
 """
 from copy import deepcopy
+import os
 from datetime import date, timedelta
 from threading import RLock
 from werkzeug.security import generate_password_hash
@@ -174,9 +175,15 @@ INITIAL_STORE = _build_initial_store()
 
 # Demo credentials for the seeded users. Password hashes are never exposed
 # through /api/users or other public User responses.
+_admin_password = os.environ.get("ADMIN_PASSWORD")
+if os.environ.get("APP_ENV", "development").lower() == "production" and not _admin_password:
+    raise RuntimeError("ADMIN_PASSWORD wajib diatur pada environment production.")
+if not _admin_password:
+    _admin_password = "Admin123!"  # Kredensial demo lokal saja; jangan gunakan di production.
+
 INITIAL_CREDENTIALS = {
     "U001": generate_password_hash("Member123!"),
-    "U002": generate_password_hash("Admin123!"),
+    "U002": generate_password_hash(_admin_password),
     "U003": generate_password_hash("Member123!"),
     "U004": generate_password_hash("Member123!"),
 }

@@ -17,7 +17,11 @@ DEFAULT_TOKEN_MAX_AGE = 60 * 60 * 24 * 7  # 7 days
 def resolve_secret_key():
     """Return SECRET_KEY from environment, or an ephemeral random key for local dev."""
     env_key = os.environ.get("SECRET_KEY", "").strip()
-    return env_key if env_key else _EPHEMERAL_DEV_SECRET
+    if env_key:
+        return env_key
+    if os.environ.get("APP_ENV", "development").lower() == "production":
+        raise RuntimeError("SECRET_KEY wajib diatur pada environment production.")
+    return _EPHEMERAL_DEV_SECRET
 
 
 def _serializer():

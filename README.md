@@ -155,3 +155,12 @@ Aplikasi sudah disiapkan agar frontend dan backend dapat di-host secara terpisah
 1. Aplikasi **tidak menggunakan database** (tidak ada MySQL, PostgreSQL, SQLite, MongoDB, dll.). Seluruh data disimpan di `STORE = {"users": {}, "books": {}, "rentals": {}}` dalam memori proses Python.
 2. Data akan kembali ke seed data awal (`INITIAL_STORE`) setiap kali proses server Flask/Gunicorn di-restart.
 3. Dua instance/VM backend yang berjalan terpisah **tidak otomatis berbagi data yang sama**, karena masing-masing proses memiliki memori tersendiri. Untuk deployment dengan satu proses per node, jalankan Gunicorn dengan 1 worker (`-w 1`) agar request dalam satu VM selalu membaca dictionary yang sama.
+
+
+## 7. Deployment Backend ke Render
+
+Untuk deployment backend Flask terpisah dari frontend Vercel, ikuti `RENDER_DEPLOYMENT_GUIDE.md` atau gunakan `render.yaml` melalui Render Blueprint.
+
+Pada production, `APP_ENV=production`, `ADMIN_PASSWORD`, dan `SECRET_KEY` wajib tersedia. Aplikasi menolak start jika `ADMIN_PASSWORD` atau `SECRET_KEY` tidak diatur. Kode seed admin membaca password dari environment tersebut. Password demo `Admin123!` hanya untuk pengembangan lokal; jangan gunakan untuk service publik.
+
+Gunakan satu Gunicorn worker (`-w 1`) karena data disimpan dalam Dictionary/List di memori proses. Pada paket Render Free, service dapat spin down setelah 15 menit idle dan restart dapat mengembalikan data ke seed awal.
