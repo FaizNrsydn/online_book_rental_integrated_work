@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="BOOKRENT - Online Book Rental System" />
+  <base href="/" />
+  <title>BOOKRENT — Online Book Rental System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- TOP NAVIGATION BAR -->
+  <header class="navbar">
+    <div class="nav-inner">
+      <div class="nav-left">
+        <button id="sidebarToggleBtn" class="icon-btn mobile-only hidden" type="button" aria-label="Toggle Menu" onclick="toggleMobileSidebar()">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <a class="brand" href="/catalog" onclick="navigateTo('/catalog'); return false;">
+          <span class="brand-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          </span>
+          <span>BOOKRENT</span>
+        </a>
+        <nav class="top-nav-links" id="guestNavLinks" aria-label="Navigasi publik">
+          <button class="nav-btn" data-route="/catalog" onclick="navigateTo('/catalog')">Book Catalog</button>
+        </nav>
+      </div>
+
+      <div class="nav-auth" id="navAuthArea">
+        <span id="currentUserBadge" class="user-badge hidden"></span>
+        <a id="loginNavBtn" class="btn btn-white btn-sm" href="/login" onclick="navigateTo('/login'); return false;">Login</a>
+        <a id="registerNavBtn" class="btn btn-outline-white btn-sm" href="/register" onclick="navigateTo('/register'); return false;">Register</a>
+        <button id="logoutNavBtn" class="btn btn-outline-white btn-sm hidden" type="button" onclick="logoutUser()">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <div id="sidebarBackdrop" class="sidebar-backdrop hidden" onclick="closeMobileSidebar()"></div>
+
+  <!-- APP SHELL -->
+  <div class="app-shell" id="appShell">
+    <!-- AUTHENTICATED SIDEBAR (MEMBER OR ADMIN) -->
+    <aside id="appSidebar" class="app-sidebar hidden" aria-label="Menu navigasi">
+      <div class="sidebar-header">
+        <span id="sidebarRoleLabel" class="sidebar-role-pill">MEMBER MENU</span>
+      </div>
+      <nav id="sidebarNav" class="sidebar-nav"></nav>
+      <div class="sidebar-footer">
+        <button class="sidebar-link sidebar-logout" type="button" onclick="logoutUser()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Logout</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT WORKSPACE -->
+    <main class="main-workspace" id="mainWorkspace">
+      <div class="page-container">
+
+        <!-- VIEW: LOGIN (/login) -->
+        <section id="view-login" class="view hidden">
+          <div class="auth-card">
+            <div class="auth-logo">
+              <span class="auth-logo-mark">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              </span>
+              <span class="auth-logo-text">BOOKRENT</span>
+            </div>
+            <h2>Sign In to Your Account</h2>
+            <p class="subtitle">Masuk menggunakan email dan password yang terdaftar.</p>
+            <div id="loginErrorBox" class="alert alert-danger hidden" role="alert"></div>
+
+            <form id="loginForm" onsubmit="handleLogin(event)" novalidate>
+              <div class="form-group">
+                <label for="loginEmail">Email Address</label>
+                <input type="email" id="loginEmail" placeholder="nama@email.com" autocomplete="username" required />
+              </div>
+              <div class="form-group">
+                <label for="loginPassword">Password</label>
+                <div class="password-field">
+                  <input type="password" id="loginPassword" placeholder="Masukkan password" autocomplete="current-password" required />
+                  <button type="button" class="toggle-password-btn" onclick="togglePasswordVisibility('loginPassword', this)" aria-label="Show or hide password">Show</button>
+                </div>
+              </div>
+              <button type="submit" id="loginSubmitBtn" class="btn btn-primary btn-full">Sign In</button>
+            </form>
+
+            <div class="demo-credentials">
+              <div class="demo-title">Akun Demo Pengujian</div>
+              <div class="demo-actions">
+                <button type="button" class="btn btn-outline btn-xs" onclick="fillDemoLogin('alya@example.com', 'Member123!')">Isi Akun Member</button>
+                <button type="button" class="btn btn-outline btn-xs" onclick="fillDemoLogin('admin@example.com', 'Admin123!')">Isi Akun Admin</button>
+              </div>
+            </div>
+
+            <p class="auth-switch">Belum memiliki akun? <a href="/register" onclick="navigateTo('/register'); return false;">Register di sini</a></p>
+          </div>
+        </section>
+
+        <!-- VIEW: REGISTER (/register) -->
+        <section id="view-register" class="view hidden">
+          <div class="auth-card auth-card-wide">
+            <div class="auth-logo">
+              <span class="auth-logo-mark">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              </span>
+              <span class="auth-logo-text">BOOKRENT</span>
+            </div>
+            <h2>Create Member Account</h2>
+            <p class="subtitle">Daftar sebagai member untuk mulai menyewa buku.</p>
+            <div id="registerErrorBox" class="alert alert-danger hidden" role="alert"></div>
+
+            <form id="registerForm" onsubmit="handleRegister(event)" novalidate>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="regFullName">Full Name</label>
+                  <input type="text" id="regFullName" placeholder="Nama lengkap" autocomplete="name" required />
+                </div>
+                <div class="form-group">
+                  <label for="regEmail">Email</label>
+                  <input type="email" id="regEmail" placeholder="nama@email.com" autocomplete="email" required />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="regPhone">Phone Number</label>
+                  <input type="text" id="regPhone" placeholder="08xxxxxxxxxx" autocomplete="tel" required />
+                </div>
+                <div class="form-group">
+                  <label for="regAddress">Address</label>
+                  <input type="text" id="regAddress" placeholder="Kota, Indonesia" autocomplete="street-address" required />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="regPassword">Password (min. 8 karakter)</label>
+                  <div class="password-field">
+                    <input type="password" id="regPassword" minlength="8" placeholder="Minimal 8 karakter" autocomplete="new-password" required />
+                    <button type="button" class="toggle-password-btn" onclick="togglePasswordVisibility('regPassword', this)" aria-label="Show or hide password">Show</button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="regConfirmPassword">Confirm Password</label>
+                  <div class="password-field">
+                    <input type="password" id="regConfirmPassword" minlength="8" placeholder="Ulangi password" autocomplete="new-password" required />
+                    <button type="button" class="toggle-password-btn" onclick="togglePasswordVisibility('regConfirmPassword', this)" aria-label="Show or hide confirm password">Show</button>
+                  </div>
+                </div>
+              </div>
+              <button type="submit" id="registerSubmitBtn" class="btn btn-primary btn-full">Create Account</button>
+            </form>
+            <p class="auth-switch">Sudah memiliki akun? <a href="/login" onclick="navigateTo('/login'); return false;">Login di sini</a></p>
+          </div>
+        </section>
+
+        <!-- VIEW: MEMBER DASHBOARD (/dashboard) -->
+        <section id="view-dashboard" class="view hidden">
+          <div class="page-header-row">
+            <div>
+              <h1>Member Dashboard</h1>
+              <p class="subtitle" id="memberWelcomeText">Ringkasan aktivitas penyewaan dan ketersediaan koleksi buku.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-outline btn-sm" type="button" onclick="loadMemberDashboard()">Refresh</button>
+              <button class="btn btn-primary btn-sm" type="button" onclick="navigateTo('/catalog')">Browse Catalog</button>
+            </div>
+          </div>
+
+          <div id="memberDashboardState" class="status-banner hidden"></div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Total Books</span><span class="kpi-dot kpi-dot-navy"></span></div>
+              <strong class="kpi-value" id="memKpiTotalBooks">0</strong>
+              <span class="kpi-sub">Judul buku aktif</span>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Available Books</span><span class="kpi-dot kpi-dot-green"></span></div>
+              <strong class="kpi-value" id="memKpiAvailableBooks">0</strong>
+              <span class="kpi-sub" id="memKpiAvailableSub">Eksemplar siap disewa</span>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Active Rentals</span><span class="kpi-dot kpi-dot-blue"></span></div>
+              <strong class="kpi-value" id="memKpiActiveRentals">0</strong>
+              <span class="kpi-sub">Sedang Anda pinjam</span>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Overdue Rentals</span><span class="kpi-dot kpi-dot-orange"></span></div>
+              <strong class="kpi-value" id="memKpiOverdueRentals">0</strong>
+              <span class="kpi-sub">Melewati jatuh tempo</span>
+            </div>
+          </div>
+
+          <div class="charts-grid">
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h3>Rental Analytics</h3>
+                  <p class="panel-subtitle">Statistik penyewaan buku Anda berdasarkan periode waktu</p>
+                </div>
+                <div class="segmented-control" role="group" aria-label="Periode grafik">
+                  <button type="button" class="seg-btn active" data-period="weekly" onclick="setMemberChartPeriod('weekly', this)">Weekly</button>
+                  <button type="button" class="seg-btn" data-period="monthly" onclick="setMemberChartPeriod('monthly', this)">Monthly</button>
+                </div>
+              </div>
+              <div id="memberAnalyticsChart" class="chart-container"></div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h3>Traffic Source</h3>
+                  <p class="panel-subtitle">Kategori sumber akses halaman</p>
+                </div>
+                <span class="demo-pill">Demo Data</span>
+              </div>
+              <div id="memberTrafficChart" class="chart-container"></div>
+              <p class="chart-footnote">Data demonstrasi (Direct, Search, Referral) karena pelacakan analitik eksternal tidak diaktifkan.</p>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h3>Recent Transactions</h3>
+                <p class="panel-subtitle">Transaksi penyewaan terbaru akun Anda</p>
+              </div>
+              <button class="btn btn-outline btn-sm" type="button" onclick="navigateTo('/my-rentals')">View All Rentals</button>
+            </div>
+            <div class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Rental ID</th>
+                    <th>Book Title</th>
+                    <th>Rental Date</th>
+                    <th>Due Date</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="memberRecentRentalsBody">
+                  <tr><td colspan="5">Memuat transaksi...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: BOOK CATALOG (/catalog) -->
+        <section id="view-catalog" class="view hidden">
+          <div class="page-header-row">
+            <div>
+              <h1>Book Catalog</h1>
+              <p class="subtitle">Temukan buku aktif yang tersedia dan lihat detail sebelum menyewa.</p>
+            </div>
+            <button class="btn btn-outline btn-sm" type="button" onclick="loadBooks()">Refresh Catalog</button>
+          </div>
+
+          <div class="filter-toolbar">
+            <input type="text" id="searchInput" class="search-input"
+              placeholder="Cari judul, penulis, kategori, atau ISBN..."
+              oninput="filterBooks()" />
+            <select id="categoryFilter" class="filter-select" onchange="filterBooks()">
+              <option value="">Semua Kategori</option>
+            </select>
+            <select id="availabilityFilter" class="filter-select" onchange="filterBooks()">
+              <option value="">Semua Ketersediaan</option>
+              <option value="available">Available</option>
+              <option value="unavailable">Out of Stock</option>
+            </select>
+            <button class="btn btn-outline btn-sm" type="button" onclick="resetCatalogFilters()">Reset</button>
+          </div>
+
+          <div id="catalogSummary" class="result-meta"></div>
+          <div id="bookGrid" class="book-grid">
+            <p class="subtitle">Memuat katalog buku...</p>
+          </div>
+        </section>
+
+        <!-- VIEW: BOOK DETAILS (/books/{book_id}) -->
+        <section id="view-details" class="view hidden">
+          <div class="page-header-row">
+            <div>
+              <h1>Book Details</h1>
+              <p class="subtitle">Informasi lengkap buku dan ketersediaan stok penyewaan.</p>
+            </div>
+            <button class="btn btn-outline btn-sm" type="button" onclick="navigateTo('/catalog')">Back to Catalog</button>
+          </div>
+          <div id="bookDetailAlert" class="alert hidden" role="status"></div>
+          <div id="bookDetailContainer" class="detail-layout">
+            <p class="subtitle">Memuat detail buku...</p>
+          </div>
+        </section>
+
+        <!-- VIEW: MY RENTALS (/my-rentals) -->
+        <section id="view-rentals" class="view hidden">
+          <div class="page-header-row">
+            <div>
+              <h1>My Rentals</h1>
+              <p class="subtitle">Daftar transaksi penyewaan aktif dan riwayat pengembalian milik Anda.</p>
+            </div>
+            <button class="btn btn-outline btn-sm" type="button" onclick="loadMyRentals()">Refresh</button>
+          </div>
+
+          <div class="filter-toolbar">
+            <input type="text" id="myRentalsSearch" class="search-input"
+              placeholder="Cari Rental ID atau judul buku..."
+              oninput="renderMyRentalsTable()" />
+            <select id="myRentalsStatusFilter" class="filter-select" onchange="renderMyRentalsTable()">
+              <option value="">Semua Status</option>
+              <option value="borrowed">Borrowed</option>
+              <option value="overdue">Overdue</option>
+              <option value="returned">Returned</option>
+            </select>
+          </div>
+
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Rental ID</th>
+                  <th>Book Title</th>
+                  <th>Rental Date</th>
+                  <th>Due Date</th>
+                  <th>Return Date</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="myRentalsBody">
+                <tr><td colspan="7">Memuat transaksi...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- VIEW: ADMIN DASHBOARD (/admin/dashboard) -->
+        <section id="view-admin-dashboard" class="view hidden">
+          <div class="page-header-row">
+            <div>
+              <h1>Admin Dashboard</h1>
+              <p class="subtitle">Pantau pengguna, koleksi buku, status penyewaan, dan keterlambatan sistem.</p>
+            </div>
+            <button class="btn btn-outline btn-sm" type="button" onclick="loadAdminData()">Refresh Data</button>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Total Users</span><span class="kpi-dot kpi-dot-navy"></span></div>
+              <strong class="kpi-value" id="admKpiTotalUsers">0</strong>
+              <span class="kpi-sub" id="admKpiActiveUsersSub">Akun terdaftar</span>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Total Books</span><span class="kpi-dot kpi-dot-green"></span></div>
+              <strong class="kpi-value" id="admKpiTotalBooks">0</strong>
+              <span class="kpi-sub" id="admKpiCopiesSub">Eksemplar tersedia</span>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Active Rentals</span><span class="kpi-dot kpi-dot-blue"></span></div>
+              <strong class="kpi-value" id="admKpiActiveRentals">0</strong>
+              <span class="kpi-sub">Sedang dipinjam</span>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Overdue Rentals</span><span class="kpi-dot kpi-dot-red"></span></div>
+              <strong class="kpi-value" id="admKpiOverdueRentals">0</strong>
+              <span class="kpi-sub">Perlu tindak lanjut</span>
+            </div>
+          </div>
+
+          <!-- QUICK ACTIONS -->
+          <div class="panel-card quick-actions-card">
+            <div class="panel-header">
+              <div>
+                <h3>Quick Actions</h3>
+                <p class="panel-subtitle">Akses cepat manajemen operasional sistem</p>
+              </div>
+            </div>
+            <div class="quick-actions-grid">
+              <button type="button" class="quick-action-btn" onclick="openBookModal()">
+                <span class="qa-title">+ Add New Book</span>
+                <span class="qa-desc">Tambah koleksi buku baru</span>
+              </button>
+              <button type="button" class="quick-action-btn" onclick="openUserModal()">
+                <span class="qa-title">+ Add New User</span>
+                <span class="qa-desc">Daftarkan member atau admin</span>
+              </button>
+              <button type="button" class="quick-action-btn" onclick="openCreateRentalModal()">
+                <span class="qa-title">+ Create Rental</span>
+                <span class="qa-desc">Catat penyewaan langsung</span>
+              </button>
+              <button type="button" class="quick-action-btn" onclick="openOverdueRentals()">
+                <span class="qa-title">View Overdue Rentals</span>
+                <span class="qa-desc">Filter transaksi terlambat</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="charts-grid">
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h3>System Rental Analytics</h3>
+                  <p class="panel-subtitle">Total transaksi penyewaan sistem berdasarkan periode</p>
+                </div>
+                <div class="segmented-control" role="group" aria-label="Periode grafik admin">
+                  <button type="button" class="seg-btn active" data-period="weekly" onclick="setAdminChartPeriod('weekly', this)">Weekly</button>
+                  <button type="button" class="seg-btn" data-period="monthly" onclick="setAdminChartPeriod('monthly', this)">Monthly</button>
+                </div>
+              </div>
+              <div id="adminAnalyticsChart" class="chart-container"></div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h3>Traffic Source</h3>
+                  <p class="panel-subtitle">Distribusi kanal akses pengguna</p>
+                </div>
+                <span class="demo-pill">Demo Data</span>
+              </div>
+              <div id="adminTrafficChart" class="chart-container"></div>
+              <p class="chart-footnote">Data demonstrasi (Direct, Search, Referral) untuk visualisasi dashboard.</p>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h3>Recent Transactions</h3>
+                <p class="panel-subtitle">Transaksi penyewaan terbaru di seluruh sistem</p>
+              </div>
+              <button class="btn btn-outline btn-sm" type="button" onclick="navigateTo('/admin/rentals')">Manage All Rentals</button>
+            </div>
+            <div class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Rental ID</th>
+                    <th>Member Name</th>
+                    <th>Book Title</th>
+                    <th>Due Date</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="adminRecentRentalsBody">
+                  <tr><td colspan="5">Memuat transaksi...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: ADMIN USER MANAGEMENT (/admin/users) -->
+        <section id="view-admin-users" class="view hidden">
+          <div class="page-header-row">
+            <div>
+              <h1>User Management</h1>
+              <p class="subtitle">Kelola akun member dan administrator sistem BOOKRENT.</p>
+            </div>
+            <button class="btn btn-primary" type="button" onclick="openUserModal()">+ Add User</button>
+          </div>
+
+          <div class="filter-toolbar">
+            <input type="text" id="adminUserSearch" class="search-input"
+              placeholder="Cari ID, nama, email, atau nomor telepon..."
+              oninput="renderAdminUsersTable()" />
+            <select id="adminUserRoleFilter" class="filter-select" onchange="renderAdminUsersTable()">
+              <option value="">Semua Role</option>
+              <option value="member">Member</option>
+              <option value="admin">Admin</option>
+            </select>
+            <select id="adminUserStatusFilter" class="filter-select" onchange="renderAdminUsersTable()">
+              <option value="">Semua Status</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>User ID</th>
+                  <th>Full Name</th>
+                  <th>Email</th>
+                  <th>Phone Number</th>
+                  <th>Role</th>
+                  <th>Account Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminUsersBody">
+                <tr><td colspan="7">Memuat pengguna...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- VIEW: ADMIN BOOK MANAGEMENT (/admin/books) -->
+        <section id="view-admin-books" class="view hidden">
+          <div class="page-header-row">
+            <div>
+              <h1>Book Management</h1>
+              <p class="subtitle">Kelola koleksi buku, stok eksemplar, dan status aktif katalog.</p>
+            </div>
+            <button class="btn btn-primary" type="button" onclick="openBookModal()">+ Add Book</button>
+          </div>
+
+          <div class="filter-toolbar">
+            <input type="text" id="adminBookSearch" class="search-input"
+              placeholder="Cari ID, judul, penulis, kategori, atau ISBN..."
+              oninput="renderAdminBooksTable()" />
+            <select id="adminBookCategoryFilter" class="filter-select" onchange="renderAdminBooksTable()">
+              <option value="">Semua Kategori</option>
+            </select>
+            <select id="adminBookStatusFilter" class="filter-select" onchange="renderAdminBooksTable()">
+              <option value="">Semua Status</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+              <option value="out_of_stock">Out of Stock</option>
+            </select>
+          </div>
+
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Book</th>
+                  <th>Author</th>
+                  <th>Category</th>
+                  <th>Available Copies</th>
+                  <th>Total Copies</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminBooksBody">
+                <tr><td colspan="7">Memuat buku...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- VIEW: ADMIN RENTAL MANAGEMENT (/admin/rentals) -->
+        <section id="view-admin-rentals" class="view hidden">
+          <div class="page-header-row">
+            <div>
+              <h1>Rental Management</h1>
+              <p class="subtitle">Kelola transaksi penyewaan, pengembalian buku, dan jatuh tempo.</p>
+            </div>
+            <button class="btn btn-primary" type="button" onclick="openCreateRentalModal()">+ Create Rental</button>
+          </div>
+
+          <div class="filter-toolbar">
+            <input type="text" id="adminRentalSearch" class="search-input"
+              placeholder="Cari Rental ID, nama member, atau judul buku..."
+              oninput="renderAdminRentalsTable()" />
+            <select id="adminRentalStatusFilter" class="filter-select" onchange="renderAdminRentalsTable()">
+              <option value="">Semua Status</option>
+              <option value="borrowed">Borrowed</option>
+              <option value="overdue">Overdue</option>
+              <option value="returned">Returned</option>
+            </select>
+          </div>
+
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Rental ID</th>
+                  <th>Member Name</th>
+                  <th>Book Title</th>
+                  <th>Rental Date</th>
+                  <th>Due Date</th>
+                  <th>Return Date</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminRentalsBody">
+                <tr><td colspan="8">Memuat transaksi...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL: ADD / EDIT BOOK -->
+  <div id="bookModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="bookModalTitle">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="bookModalTitle">Add New Book</h2>
+        <button type="button" class="modal-close" onclick="closeBookModal()" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="bookForm" onsubmit="handleSaveBook(event)">
+        <input type="hidden" id="editBookId" />
+        <div class="form-group"><label for="bookTitle">Title</label><input type="text" id="bookTitle" required /></div>
+        <div class="form-group"><label for="bookAuthor">Author</label><input type="text" id="bookAuthor" required /></div>
+        <div class="form-row">
+          <div class="form-group"><label for="bookCategory">Category</label><input type="text" id="bookCategory" required /></div>
+          <div class="form-group"><label for="bookIsbn">ISBN</label><input type="text" id="bookIsbn" /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label for="bookYear">Publication Year</label><input type="number" id="bookYear" min="0" /></div>
+          <div class="form-group"><label for="bookCopies">Total Copies</label><input type="number" id="bookCopies" min="0" value="1" required /></div>
+        </div>
+        <div class="form-group" id="bookActiveGroup">
+          <label for="bookIsActive">Book Status</label>
+          <select id="bookIsActive">
+            <option value="true">Active (Tampil di Katalog)</option>
+            <option value="false">Inactive (Disembunyikan)</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" onclick="closeBookModal()">Cancel</button>
+          <button type="submit" id="saveBookBtn" class="btn btn-primary">Save Book</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT USER -->
+  <div id="userModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="userModalTitle">Add New User</h2>
+        <button type="button" class="modal-close" onclick="closeUserModal()" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="userForm" onsubmit="handleSaveUser(event)">
+        <input type="hidden" id="editUserId" />
+        <div class="form-group"><label for="userFullName">Full Name</label><input type="text" id="userFullName" required /></div>
+        <div class="form-group"><label for="userEmail">Email</label><input type="email" id="userEmail" required /></div>
+        <div class="form-row">
+          <div class="form-group"><label for="userPhone">Phone Number</label><input type="text" id="userPhone" /></div>
+          <div class="form-group"><label for="userAddress">Address</label><input type="text" id="userAddress" /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="userRole">Role</label>
+            <select id="userRole">
+              <option value="member">Member</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="userStatus">Account Status</label>
+            <select id="userStatus">
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="userPassword" id="userPasswordLabel">Password (opsional, default: Member123!)</label>
+          <input type="password" id="userPassword" minlength="8" placeholder="Minimal 8 karakter" autocomplete="new-password" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" onclick="closeUserModal()">Cancel</button>
+          <button type="submit" id="saveUserBtn" class="btn btn-primary">Save User</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: DETAIL RECORD (USER OR RENTAL) -->
+  <div id="detailModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="detailModalTitle">Details</h2>
+        <button type="button" class="modal-close" onclick="closeDetailModal()" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="detailModalBody" class="detail-kv-list"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" onclick="closeDetailModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE / EDIT RENTAL -->
+  <div id="rentalModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rentalModalTitle">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="rentalModalTitle">Create Rental</h2>
+        <button type="button" class="modal-close" onclick="closeRentalModal()" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="rentalForm" onsubmit="handleSaveRental(event)">
+        <input type="hidden" id="editRentalId" />
+        <div class="form-group">
+          <label for="rentalUserId">Member</label>
+          <select id="rentalUserId" required></select>
+        </div>
+        <div class="form-group">
+          <label for="rentalBookId">Book</label>
+          <select id="rentalBookId" required></select>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label for="rentalDate">Rental Date</label><input type="date" id="rentalDate" required /></div>
+          <div class="form-group"><label for="rentalDueDate">Due Date</label><input type="date" id="rentalDueDate" required /></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" onclick="closeRentalModal()">Cancel</button>
+          <button type="submit" id="saveRentalBtn" class="btn btn-primary">Save Rental</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="page-container">BOOKRENT — Online Book Rental System | Komputasi Awan dan Terdistribusi</div>
+  </footer>
+
+  <script src="/config.js" defer></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>

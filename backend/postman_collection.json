@@ -1,0 +1,295 @@
+{
+  "info": {
+    "name": "Online Book Rental System API",
+    "description": "Kumpulan request untuk menguji REST API Online Book Rental System.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:5000"
+    },
+    {
+      "key": "user_id",
+      "value": "U001"
+    },
+    {
+      "key": "book_id",
+      "value": "B001"
+    },
+    {
+      "key": "rental_id",
+      "value": "R001"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Register Member",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"full_name\": \"Budi Santoso\",\n  \"email\": \"budi@example.com\",\n  \"phone_number\": \"081234567890\",\n  \"address\": \"Purwokerto, Indonesia\",\n  \"password\": \"BudiPass123!\"\n}"
+        },
+        "url": "{{base_url}}/api/auth/register"
+      }
+    },
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"Admin123!\"\n}"
+        },
+        "url": "{{base_url}}/api/auth/login"
+      }
+    },
+    {
+      "name": "Logout",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        },
+        "url": "{{base_url}}/api/auth/logout"
+      }
+    },
+    {
+      "name": "Get Current User (Me)",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/auth/me"
+      }
+    },
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/health"
+      }
+    },
+    {
+      "name": "List Users",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/users"
+      }
+    },
+    {
+      "name": "Create User",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"full_name\": \"Budi Santoso\",\n  \"email\": \"budi@example.com\",\n  \"phone_number\": \"081234567890\",\n  \"address\": \"Purwokerto, Indonesia\",\n  \"role\": \"member\"\n}"
+        },
+        "url": "{{base_url}}/api/users"
+      }
+    },
+    {
+      "name": "Get User Detail",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/users/{{user_id}}"
+      }
+    },
+    {
+      "name": "Update User",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone_number\": \"081299998888\"\n}"
+        },
+        "url": "{{base_url}}/api/users/{{user_id}}"
+      }
+    },
+    {
+      "name": "List Books",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/books"
+      }
+    },
+    {
+      "name": "Search Books",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/books?search=clean"
+      }
+    },
+    {
+      "name": "Create Book",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Fluent Python\",\n  \"author\": \"Luciano Ramalho\",\n  \"category\": \"Programming\",\n  \"isbn\": \"9781492056355\",\n  \"publication_year\": 2022,\n  \"total_copies\": 4\n}"
+        },
+        "url": "{{base_url}}/api/books"
+      }
+    },
+    {
+      "name": "Get Book Detail",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/books/{{book_id}}"
+      }
+    },
+    {
+      "name": "Update Book",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"category\": \"Software Engineering\"\n}"
+        },
+        "url": "{{base_url}}/api/books/{{book_id}}"
+      }
+    },
+    {
+      "name": "Create Rental",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"user_id\": \"U001\",\n  \"book_id\": \"B001\"\n}"
+        },
+        "url": "{{base_url}}/api/rentals"
+      }
+    },
+    {
+      "name": "List Rentals",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/rentals"
+      }
+    },
+    {
+      "name": "Get Rental Detail",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/rentals/{{rental_id}}"
+      }
+    },
+    {
+      "name": "Update Rental Due Date",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"due_date\": \"2026-12-10\"\n}"
+        },
+        "url": "{{base_url}}/api/rentals/{{rental_id}}"
+      }
+    },
+    {
+      "name": "Return Rental",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        },
+        "url": "{{base_url}}/api/rentals/{{rental_id}}/return"
+      }
+    },
+    {
+      "name": "Delete Rental",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base_url}}/api/rentals/{{rental_id}}"
+      }
+    },
+    {
+      "name": "Delete User",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base_url}}/api/users/{{user_id}}"
+      }
+    },
+    {
+      "name": "Delete Book",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base_url}}/api/books/{{book_id}}"
+      }
+    }
+  ]
+}

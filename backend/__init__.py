@@ -1,0 +1,1 @@
+"""BOOKRENT backend package."""
