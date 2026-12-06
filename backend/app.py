@@ -59,15 +59,21 @@ def create_app():
     app.register_blueprint(rentals_bp)
 
     @app.get("/config.js")
+    @app.get("/team-data.js")
     @app.get("/app.js")
     @app.get("/styles.css")
     def root_frontend_assets():
         filename = request.path.lstrip("/")
         return send_from_directory(FRONTEND_DIR, filename)
 
+    @app.get("/assets/<path:filename>")
+    def frontend_assets_dir(filename):
+        return send_from_directory(FRONTEND_DIR / "assets", filename)
+
     @app.get("/")
     @app.get("/login")
     @app.get("/register")
+    @app.get("/team")
     @app.get("/dashboard")
     @app.get("/catalog")
     @app.get("/books/<book_id>")

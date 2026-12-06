@@ -34,6 +34,7 @@ class OnlineBookRentalAPITestCase(unittest.TestCase):
             "/",
             "/login",
             "/register",
+            "/team",
             "/dashboard",
             "/catalog",
             "/books/B001",
@@ -48,7 +49,15 @@ class OnlineBookRentalAPITestCase(unittest.TestCase):
                 self.assertEqual(res.status_code, 200, f"Route {path} failed")
                 self.assertIn(b"BOOKRENT", res.data)
 
-        for asset in ("/config.js", "/app.js", "/styles.css", "/static/app.js", "/static/styles.css"):
+        for asset in (
+            "/config.js",
+            "/team-data.js",
+            "/app.js",
+            "/styles.css",
+            "/assets/member-placeholder.svg",
+            "/static/app.js",
+            "/static/styles.css",
+        ):
             with self.client.get(asset) as res:
                 self.assertEqual(res.status_code, 200, f"Asset {asset} failed")
 

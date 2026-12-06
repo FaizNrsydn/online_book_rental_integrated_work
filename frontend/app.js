@@ -1,9 +1,10 @@
 // BOOKRENT Front-End Application
 // API Base URL dibaca dari frontend/config.js (window.BOOKRENT_CONFIG.API_BASE_URL)
 // agar dapat dikonfigurasi untuk deployment terpisah tanpa mengubah logika aplikasi.
-const API_BASE_URL = (window.BOOKRENT_CONFIG && window.BOOKRENT_CONFIG.API_BASE_URL
+const rawApiBase = window.BOOKRENT_CONFIG && typeof window.BOOKRENT_CONFIG.API_BASE_URL === "string"
   ? window.BOOKRENT_CONFIG.API_BASE_URL
-  : "/api").replace(/\/+$/, "");
+  : "/api";
+const API_BASE_URL = rawApiBase.replace(/\/+$/, "");
 
 const TOKEN_STORAGE_KEY = "bookrent_token";
 const USER_STORAGE_KEY = "bookrent_user";
@@ -87,6 +88,12 @@ function setAuthSession(user, token) {
 }
 
 async function apiRequest(endpoint, method = "GET", body = null, options = {}) {
+  if (!API_BASE_URL) {
+    throw new Error(
+      "Backend REST API belum memiliki alamat publik yang dikonfigurasi pada frontend/config.js. Halaman statis seperti Our Team (/team) tetap dapat diakses."
+    );
+  }
+
   const headers = { Accept: "application/json" };
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;
@@ -104,6 +111,13 @@ async function apiRequest(endpoint, method = "GET", body = null, options = {}) {
     });
   } catch (_error) {
     throw new Error("Tidak dapat terhubung ke server API. Periksa koneksi dan konfigurasi backend.");
+  }
+
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) {
+    throw new Error(
+      "Server tidak mengembalikan respons JSON API. Pastikan backend Flask aktif dan API_BASE_URL pada frontend/config.js sudah sesuai."
+    );
   }
 
   const result = await response.json().catch(() => ({}));
@@ -282,6 +296,13 @@ function navigateTo(path, options = {}) {
   closeMobileSidebar();
   document.querySelectorAll(".view").forEach((view) => view.classList.add("hidden"));
   highlightActiveNav();
+  document.title = target === "/team" ? "Our Team – BOOKRENT" : "BOOKRENT — Online Book Rental System";
+
+  if (target === "/team") {
+    document.getElementById("view-team").classList.remove("hidden");
+    renderTeamPage();
+    return;
+  }
 
   if (target === "/login") {
     setInlineAlert("loginErrorBox", "");
@@ -350,12 +371,6 @@ function togglePasswordVisibility(inputId, buttonEl) {
   const show = input.type === "password";
   input.type = show ? "text" : "password";
   buttonEl.textContent = show ? "Hide" : "Show";
-}
-
-function fillDemoLogin(email, password) {
-  document.getElementById("loginEmail").value = email;
-  document.getElementById("loginPassword").value = password;
-  setInlineAlert("loginErrorBox", "");
 }
 
 async function handleLogin(event) {
@@ -703,7 +718,16 @@ async function loadBooks() {
     populateCategorySelect("categoryFilter", booksCache);
     filterBooks();
   } catch (error) {
-    grid.innerHTML = `<div class="alert alert-danger">${escapeHTML(error.message)}</div>`;
+    grid.innerHTML = `
+      <div class="api-notice-card">
+        <strong>Informasi Koneksi API:</strong> ${escapeHTML(error.message)}
+        <div style="margin-top: 10px;">
+          <button type="button" class="btn btn-outline btn-xs" onclick="navigateTo('/team')">Buka Halaman Our Team</button>
+        </div>
+      </div>
+    `;
+    const summaryEl = document.getElementById("catalogSummary");
+    if (summaryEl) summaryEl.textContent = "Menunggu koneksi backend REST API.";
     showToast(`Gagal memuat katalog: ${error.message}`, "error");
   }
 }
@@ -1087,7 +1111,7 @@ function openUserModal(userId = "") {
     document.getElementById("userModalTitle").textContent = "Add New User";
     document.getElementById("userRole").value = "member";
     document.getElementById("userStatus").value = "active";
-    document.getElementById("userPasswordLabel").textContent = "Password (opsional, default: Member123!)";
+    document.getElementById("userPasswordLabel").textContent = "Password (opsional, minimal 8 karakter)";
   }
   modal.classList.remove("hidden");
 }
@@ -1413,6 +1437,61 @@ async function deleteRental(rentalId) {
     await loadAdminData("rentals");
   } catch (error) {
     showToast(`Gagal menghapus transaksi: ${error.message}`, "error");
+  }
+}
+
+// ==================== OUR TEAM PAGE ====================
+function renderTeamPage() {
+  const data = window.BOOKRENT_TEAM_DATA || {};
+  const summary = data.teamSummary || {};
+  const members = Array.isArray(data.members) ? data.members : [];
+  const contributions = Array.isArray(data.contributions) ? data.contributions : [];
+
+  const titleEl = document.getElementById("teamHeroTitle");
+  const subtitleEl = document.getElementById("teamHeroSubtitle");
+  const descEl = document.getElementById("teamHeroDesc");
+  if (titleEl) titleEl.textContent = summary.title || "Meet Our Team";
+  if (subtitleEl) subtitleEl.textContent = summary.subtitle || "";
+  if (descEl) descEl.textContent = summary.description || "";
+
+  const grid = document.getElementById("teamGrid");
+  if (grid) {
+    const defaultAvatarSvg = `
+      <div class="team-avatar-box" aria-hidden="true">
+        <div class="team-avatar-circle">
+          <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+        </div>
+      </div>
+    `;
+    grid.innerHTML = members.length
+      ? members.map((member) => `
+        <article class="team-card">
+          ${member.photo
+            ? `<div class="team-photo-wrap"><img class="team-photo" src="${escapeHTML(member.photo)}" alt="Foto ${escapeHTML(member.name)}" loading="lazy" /></div>`
+            : defaultAvatarSvg}
+          <div class="team-card-body">
+            <span class="team-role-pill">${escapeHTML(member.role || "Developer")}</span>
+            <h3 class="team-name">${escapeHTML(member.name)}</h3>
+            <p class="team-meta"><strong>NIM:</strong> ${escapeHTML(member.nim)}</p>
+            <p class="team-meta"><strong>Program Studi:</strong> ${escapeHTML(member.program)}</p>
+            ${member.description ? `<p class="team-desc">${escapeHTML(member.description)}</p>` : ""}
+          </div>
+        </article>
+      `).join("")
+      : `<div class="panel-card"><p class="subtitle">Data anggota tim belum tersedia pada team-data.js.</p></div>`;
+  }
+
+  const contribGrid = document.getElementById("teamContributions");
+  if (contribGrid) {
+    contribGrid.innerHTML = contributions.map((item) => `
+      <article class="contribution-card">
+        <h3>${escapeHTML(item.area)}</h3>
+        <p>${escapeHTML(item.summary)}</p>
+      </article>
+    `).join("");
   }
 }
 
