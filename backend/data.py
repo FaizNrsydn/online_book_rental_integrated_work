@@ -18,7 +18,7 @@ def _build_initial_store():
             "U001": {
                 "user_id": "U001",
                 "full_name": "Putri",
-                "email": "alya@example.com",
+                "email": "putri@example.com",
                 "phone_number": "081234567890",
                 "address": "Cilacap, Indonesia",
                 "role": "member",

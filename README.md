@@ -60,7 +60,7 @@ online_book_rental_integrated_work/
 
 | Role | Email | Password | Status |
 |---|---|---|---|
-| Member | `alya@example.com` | `Member123!` | Active |
+| Member | `putri@example.com` | `Member123!` | Active |
 | Member | `dimas@example.com` | `Member123!` | Active |
 | Member | `siti@example.com` | `Member123!` | Inactive (uji penolakan login) |
 | Admin | `admin@example.com` | `Admin123!` | Active |

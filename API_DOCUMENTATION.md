@@ -82,7 +82,7 @@ Token ditandatangani menggunakan `SECRET_KEY` (dari environment variable) dan di
 - **Body**:
 ```json
 {
-  "email": "alya@example.com",
+  "email": "putri@example.com",
   "password": "Member123!"
 }
 ```

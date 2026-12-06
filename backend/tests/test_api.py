@@ -78,7 +78,7 @@ class OnlineBookRentalAPITestCase(unittest.TestCase):
         self.assertEqual(me_res.status_code, 200)
         self.assertEqual(me_res.get_json()["data"]["user_id"], "U002")
 
-        member_token, member_user = self._login("alya@example.com", "Member123!")
+        member_token, member_user = self._login("putri@example.com", "Member123!")
         self.assertEqual(member_user["role"], "member")
         me_member = self.client.get("/api/auth/me", headers=self._auth_headers(member_token))
         self.assertEqual(me_member.status_code, 200)
@@ -133,7 +133,7 @@ class OnlineBookRentalAPITestCase(unittest.TestCase):
         self.assertEqual(self.client.get("/api/rentals").status_code, 401)
         self.assertEqual(self.client.post("/api/books", json={"title": "X", "author": "Y", "category": "Z"}).status_code, 401)
 
-        member_token, _ = self._login("alya@example.com", "Member123!")
+        member_token, _ = self._login("putri@example.com", "Member123!")
         headers = self._auth_headers(member_token)
 
         # Member cannot access admin endpoints
@@ -256,7 +256,7 @@ class OnlineBookRentalAPITestCase(unittest.TestCase):
 
     # ==================== RENTAL BUSINESS LOGIC ====================
     def test_rental_lifecycle_stock_and_overdue_detection(self):
-        member_token, _ = self._login("alya@example.com", "Member123!")
+        member_token, _ = self._login("putri@example.com", "Member123!")
         admin_token, _ = self._login("admin@example.com", "Admin123!")
         member_headers = self._auth_headers(member_token)
         admin_headers = self._auth_headers(admin_token)
@@ -304,7 +304,7 @@ class OnlineBookRentalAPITestCase(unittest.TestCase):
 
     def test_inactive_user_and_zero_stock_cannot_rent(self):
         admin_token, _ = self._login("admin@example.com", "Admin123!")
-        member_token, _ = self._login("alya@example.com", "Member123!")
+        member_token, _ = self._login("putri@example.com", "Member123!")
         admin_headers = self._auth_headers(admin_token)
         member_headers = self._auth_headers(member_token)
 
