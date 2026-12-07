@@ -13,9 +13,7 @@ from security import resolve_secret_key
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-PUBLIC_DIR = ROOT_DIR / "public"
-LEGACY_FRONTEND_DIR = ROOT_DIR / "frontend"
-FRONTEND_DIR = PUBLIC_DIR if PUBLIC_DIR.exists() else LEGACY_FRONTEND_DIR
+FRONTEND_DIR = ROOT_DIR / "frontend"
 
 DEFAULT_CORS_ORIGINS = (
     "http://localhost:5000,http://127.0.0.1:5000,"
@@ -95,12 +93,12 @@ def create_app():
     @app.get("/api/health")
     def health():
         db_info = storage.check_storage_health()
-        healthy = (not db_info["database_configured"]) or db_info["database_connected"]
+        healthy = db_info["healthy"]
         status_code = 200 if healthy else 503
         return jsonify({
             "success": healthy,
-            "status": "healthy" if healthy else "degraded",
-            "message": "API is healthy." if healthy else "Database connection failed.",
+            "status": "healthy" if healthy else "unhealthy",
+            "message": db_info.pop("message"),
             "timestamp": datetime.now(timezone.utc).isoformat(),
             **db_info,
         }), status_code
@@ -121,6 +119,13 @@ def create_app():
                 "/api/rentals",
             ],
         })
+
+    @app.errorhandler(storage.StorageError)
+    def handle_storage_error(err):
+        payload = {"success": False, "message": err.message}
+        if err.details is not None:
+            payload["details"] = err.details
+        return jsonify(payload), err.status_code
 
     @app.errorhandler(404)
     def not_found(_error):

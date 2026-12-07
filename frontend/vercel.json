@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!styles\\.css$|app\\.js$|config\\.js$|team-data\\.js$|assets/).*)",
       "destination": "/index.html"
     }
   ]

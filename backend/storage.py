@@ -53,8 +53,26 @@ def get_database_url():
     return raw
 
 
+def is_production_env():
+    return (
+        os.environ.get("APP_ENV", "").strip().lower() == "production"
+        or os.environ.get("VERCEL_ENV", "").strip().lower() == "production"
+    )
+
+
 def is_postgres_enabled():
     return bool(get_database_url())
+
+
+def _use_postgres():
+    if is_postgres_enabled():
+        return True
+    if is_production_env():
+        raise StorageError(
+            "DATABASE_URL wajib dikonfigurasi pada environment production. Penyimpanan in-memory tidak diizinkan.",
+            503,
+        )
+    return False
 
 
 def _require_psycopg():
@@ -340,7 +358,17 @@ def reset_pg_state_cache():
 def check_storage_health():
     """Return current storage backend and connectivity diagnostics."""
     if not is_postgres_enabled():
+        if is_production_env():
+            return {
+                "healthy": False,
+                "message": "DATABASE_URL wajib dikonfigurasi pada environment production.",
+                "storage": "unconfigured",
+                "database_configured": False,
+                "database_connected": False,
+            }
         return {
+            "healthy": True,
+            "message": "API is healthy (development in-memory mode).",
             "storage": "in-memory-dictionary",
             "database_configured": False,
             "database_connected": False,
@@ -350,12 +378,16 @@ def check_storage_health():
         with _connect() as conn:
             conn.execute("SELECT 1").fetchone()
         return {
+            "healthy": True,
+            "message": "API is healthy and connected to PostgreSQL.",
             "storage": "postgresql",
             "database_configured": True,
             "database_connected": True,
         }
     except Exception as exc:  # pragma: no cover - exercised when DB unreachable
         return {
+            "healthy": False,
+            "message": "Database connection failed.",
             "storage": "postgresql",
             "database_configured": True,
             "database_connected": False,
@@ -365,7 +397,7 @@ def check_storage_health():
 
 # ==================== TOKEN REVOCATION ====================
 def is_token_revoked(jti):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             row = conn.execute(
@@ -377,7 +409,7 @@ def is_token_revoked(jti):
 
 
 def revoke_token(jti):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             with conn.transaction():
@@ -393,7 +425,7 @@ def revoke_token(jti):
 # ==================== USERS ====================
 def list_users(role=None, status=None, search=""):
     keyword = (search or "").strip().lower()
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             rows = conn.execute(
@@ -424,7 +456,7 @@ def list_users(role=None, status=None, search=""):
 
 
 def get_user(user_id):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             row = conn.execute(
@@ -442,7 +474,7 @@ def get_user(user_id):
 
 def verify_user_credentials(email, password):
     normalized_email = email.strip().lower()
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             row = conn.execute(
@@ -479,7 +511,7 @@ def verify_user_credentials(email, password):
 def create_user(user_data, password):
     normalized_email = user_data["email"].strip().lower()
     hashed = generate_password_hash(password)
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             with conn.transaction():
@@ -545,7 +577,7 @@ def create_user(user_data, password):
 
 
 def update_user(user_id, updates, new_password=None):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             with conn.transaction():
@@ -630,7 +662,7 @@ def update_user(user_id, updates, new_password=None):
 
 
 def delete_or_deactivate_user(user_id):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             with conn.transaction():
@@ -677,7 +709,7 @@ def list_books(active_only=True, category="", availability="", search=""):
     cat = (category or "").strip().lower()
     avail = (availability or "").strip().lower()
 
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             rows = conn.execute(
@@ -713,7 +745,7 @@ def list_books(active_only=True, category="", availability="", search=""):
 
 
 def get_book(book_id):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             row = conn.execute(
@@ -732,7 +764,7 @@ def get_book(book_id):
 
 def create_book(book_data):
     isbn = book_data.get("isbn", "").strip()
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             with conn.transaction():
@@ -802,7 +834,7 @@ def create_book(book_data):
 
 
 def update_book(book_id, updates):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             with conn.transaction():
@@ -897,7 +929,7 @@ def update_book(book_id, updates):
 
 
 def delete_or_deactivate_book(book_id):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             with conn.transaction():
@@ -951,7 +983,7 @@ LEFT JOIN books b ON b.book_id = r.book_id
 
 def list_rentals(user_id=None, status=None, search=""):
     keyword = (search or "").strip().lower()
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             rows = conn.execute(_PG_RENTAL_JOIN + " ORDER BY r.rental_id ASC").fetchall()
@@ -975,7 +1007,7 @@ def list_rentals(user_id=None, status=None, search=""):
 
 
 def get_rental(rental_id):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             row = conn.execute(
@@ -1003,7 +1035,7 @@ def _validate_in_memory_references(user_id, book_id):
 
 
 def create_rental(user_id, book_id, rental_date, due_date):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             with conn.transaction():
@@ -1068,7 +1100,7 @@ def create_rental(user_id, book_id, rental_date, due_date):
 
 
 def update_rental(rental_id, user_id, book_id, rental_date, due_date):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             with conn.transaction():
@@ -1160,7 +1192,7 @@ def update_rental(rental_id, user_id, book_id, rental_date, due_date):
 
 
 def return_rental(rental_id, return_date, acting_user):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             with conn.transaction():
@@ -1224,7 +1256,7 @@ def return_rental(rental_id, return_date, acting_user):
 
 
 def delete_rental(rental_id):
-    if is_postgres_enabled():
+    if _use_postgres():
         _ensure_postgres_ready()
         with _connect() as conn:
             with conn.transaction():

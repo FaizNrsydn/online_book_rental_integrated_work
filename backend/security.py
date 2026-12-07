@@ -19,7 +19,11 @@ def resolve_secret_key():
     env_key = os.environ.get("SECRET_KEY", "").strip()
     if env_key:
         return env_key
-    if os.environ.get("APP_ENV", "development").lower() == "production":
+    is_prod = (
+        os.environ.get("APP_ENV", "").strip().lower() == "production"
+        or os.environ.get("VERCEL_ENV", "").strip().lower() == "production"
+    )
+    if is_prod:
         raise RuntimeError("SECRET_KEY wajib diatur pada environment production.")
     return _EPHEMERAL_DEV_SECRET
 
@@ -67,10 +71,13 @@ def authenticate_request():
     if not jti or not user_id:
         return None, None, ("Token autentikasi tidak lengkap.", 401)
 
-    if storage.is_token_revoked(jti):
-        return None, None, ("Sesi telah logout. Silakan login kembali.", 401)
+    try:
+        if storage.is_token_revoked(jti):
+            return None, None, ("Sesi telah logout. Silakan login kembali.", 401)
 
-    user = storage.get_user(user_id)
+        user = storage.get_user(user_id)
+    except storage.StorageError as exc:
+        return None, None, (exc.message, exc.status_code)
     if not user:
         return None, None, ("Akun pengguna tidak ditemukan.", 401)
     if user.get("account_status") != "active":

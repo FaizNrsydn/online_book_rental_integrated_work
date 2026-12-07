@@ -22,7 +22,11 @@ def get_admin_password():
     password = os.environ.get("ADMIN_PASSWORD", "").strip()
     if password:
         return password
-    if os.environ.get("APP_ENV", "development").lower() == "production":
+    is_prod = (
+        os.environ.get("APP_ENV", "").strip().lower() == "production"
+        or os.environ.get("VERCEL_ENV", "").strip().lower() == "production"
+    )
+    if is_prod:
         raise RuntimeError("ADMIN_PASSWORD wajib diatur pada environment production.")
     return "Admin123!"  # Kredensial demo lokal saja; jangan gunakan di production.
 

@@ -1,175 +1,93 @@
-# Panduan Full-Stack Deployment BOOKRENT di Vercel (Single Project)
+# Panduan Full-Stack Deployment BOOKRENT di Vercel (Multi-Service Project)
 
-Panduan ini menjelaskan langkah-langkah untuk men-deploy aplikasi **BOOKRENT** (Frontend statis di `public/` + Backend Python Flask REST API di `api/index.py` + Persistent PostgreSQL Database) dalam **satu Vercel Project** pada paket gratis **Hobby**, menggunakan project Vercel yang sudah ada (`https://onlinebookrentalintegratedwork-fron.vercel.app`).
+Panduan ini menjelaskan deployment aplikasi **BOOKRENT** sebagai **satu Vercel Multi-Service Project** pada domain `https://onlinebookrentalintegratedwork-fron.vercel.app` (paket gratis Hobby), menggunakan **Vercel Services** (`vercel.json`) untuk menjalankan frontend statis (`frontend/`) dan backend Python Flask (`backend/` dengan entrypoint `app:app`) bersama PostgreSQL **Neon**.
 
 ---
 
-## Arsitektur Full-Stack di Vercel
+## Arsitektur Vercel Services
 
 ```text
-https://<domain-vercel>
- ├── /                  -> public/index.html (Vercel Edge Static CDN)
- ├── /catalog, /team... -> rewrite -> /index.html (SPA Frontend)
- ├── /styles.css, /app.js, /config.js, /team-data.js, /assets/* -> public/*
- └── /api/*             -> rewrite -> /api/index (Vercel Python Function -> backend/app.py)
-                                        └── PostgreSQL (Neon / Supabase via DATABASE_URL)
+vercel.json (Root Repository: .)
+├── services.frontend  (root: "frontend/", framework: null)
+├── services.backend   (root: "backend/", framework: "flask", entrypoint: "app:app")
+│                        └── PostgreSQL Neon (wajib via DATABASE_URL pada production)
+└── rewrites
+     ├── /api/(.*)                              -> service: backend (path asli /api/... dipertahankan)
+     ├── /api                                   -> service: backend
+     ├── /(styles.css|app.js|config.js|team-data.js) -> service: frontend
+     ├── /assets/(.*)                           -> service: frontend
+     └── /(.*)                                  -> service: frontend (path: /index.html untuk SPA)
 ```
 
-- Frontend memanggil backend menggunakan same-origin relative URL `/api` (`public/config.js` & `frontend/config.js`).
-- Tidak membutuhkan AWS EC2, Render, Tailscale, Cloudflare Tunnel, atau perintah Gunicorn di Vercel.
+> **Catatan Penyelesaian Duplikasi Backend**:
+> Sebelumnya file `render.yaml` mendefinisikan service `bookrent-api` yang mengarah ke `backend/app.py`, sehingga Vercel mendeteksi dua backend (`backend` dan `bookrent-api`). File `render.yaml` telah dihapus dan digantikan oleh konfigurasi **Vercel Services** di `vercel.json` yang secara eksplisit mendefinisikan 1 service `frontend` (`frontend/`) dan 1 service `backend` (`backend/`, `app:app`).
 
 ---
 
-## 1. Persiapan GitHub
+## 1. Persiapan GitHub (`main`)
 
-1. Pastikan Anda bekerja pada branch `vercel-fullstack` (jangan langsung mendorong perubahan yang belum diuji ke `main`).
-2. Verifikasi file penting sudah ada di repository:
-   - `vercel.json` (root repository)
-   - `requirements.txt` (root repository: `Flask` dan `psycopg[binary]`)
-   - `api/index.py` (entrypoint Python Function Vercel)
-   - `public/` (berisi `index.html`, `styles.css`, `app.js`, `config.js`, `team-data.js`, `assets/`)
-   - `backend/` (`app.py`, `storage.py`, `data.py`, `security.py`, `utils.py`, `routes/`)
-3. Pastikan file `.env` **tidak** ter-commit (`.gitignore` sudah mengabaikan `.env`).
-4. Commit dan push branch `vercel-fullstack` ke GitHub:
-   ```bash
-   git status
-   git add .
-   git commit -m "Configure full-stack BOOKRENT for single-project Vercel deployment"
-   git push -u origin vercel-fullstack
-   ```
+1. Pastikan seluruh perubahan terbaru sudah berada pada branch `main` (tanpa `.env` maupun kredensial).
+2. Verifikasi struktur utama repository:
+   - `vercel.json` (root repository dengan schema `services` & `rewrites`)
+   - `frontend/` (`index.html`, `styles.css`, `app.js`, `config.js`, `team-data.js`, `assets/`, `vercel.json`)
+   - `backend/` (`app.py`, `storage.py`, `data.py`, `security.py`, `utils.py`, `requirements.txt`, `routes/`)
+   - `requirements.txt` (root & `backend/requirements.txt`: `Flask>=3.0,<4.0`, `psycopg[binary]>=3.2,<4.0`)
 
 ---
 
-## 2. Mengubah Root Directory Vercel Menjadi Root Repository (`.`)
+## 2. Pengaturan Project di Dashboard Vercel
 
-Karena sebelumnya project Vercel Anda menggunakan Root Directory `frontend`, ubah pengaturannya agar Vercel membaca `vercel.json`, `api/index.py`, `requirements.txt`, `backend/`, dan `public/` dari root repository:
-
-1. Buka [Vercel Dashboard](https://vercel.com) dan pilih project BOOKRENT yang sudah ada.
-2. Masuk ke tab **Settings** -> **General** (atau **Build and Deployment**).
-3. Pada bagian **Root Directory**, klik **Edit**.
-4. Hapus nilai `frontend` dan kosongkan / pilih root repository **`.`** (atau `./`), lalu klik **Save**.
-
----
-
-## 3. Pengaturan Framework Preset
-
-1. Masih di **Settings** -> **Build and Deployment**, pada **Framework Preset** pilih **`Other`**.
-2. Vercel secara otomatis mendeteksi Python Serverless Function pada `api/index.py` dan aset statis pada `public/` berdasarkan `vercel.json` dan `requirements.txt`.
+1. Buka **Vercel Dashboard** pada project BOOKRENT yang sudah ada (jangan membuat project baru).
+2. Masuk ke **Settings** -> **Build and Deployment**:
+   - **Root Directory**: ubah ke **`.`** *(atau kosongkan agar mengarah ke root repository `/`)*.
+   - **Framework Preset**: pilih **`Other`** (Vercel otomatis membaca blok `"services"` di `vercel.json`).
+   - **Build Command**: kosongkan / matikan override.
+   - **Output Directory**: kosongkan / matikan override.
+   - **Install Command**: kosongkan / matikan override.
 
 ---
 
-## 4. Pengaturan Build Command dan Output Directory
+## 3. Konfigurasi PostgreSQL Neon
 
-Pastikan pengaturan Build & Output pada project Vercel adalah:
+1. Masuk ke [https://neon.tech](https://neon.tech) (paket gratis tanpa kartu kredit) -> **Create Project**.
+2. Pada dashboard Neon, buka **Connection Details** dan pilih **Pooled connection** (`postgresql://...?sslmode=require`).
+3. Salin connection string tersebut untuk digunakan sebagai `DATABASE_URL` di Vercel.
 
-| Pengaturan | Nilai |
-|---|---|
-| **Framework Preset** | `Other` |
-| **Root Directory** | `.` *(kosong / root repository)* |
-| **Build Command** | *(Kosongkan / matikan override)* |
-| **Output Directory** | *(Kosongkan / default — Vercel otomatis menyajikan folder `public/`)* |
-| **Install Command** | *(Kosongkan — Vercel otomatis menginstal `requirements.txt`)* |
-
-> **Catatan**: Jika sebelumnya Anda mengisi Output Directory `.` secara manual saat menggunakan Root Directory `frontend`, pastikan opsi override **Output Directory** dimatikan atau diarahkan ke `public` agar `public/` tersaji di `/` dengan benar.
+> Pada mode production (`APP_ENV=production` atau `VERCEL_ENV=production`), backend **tidak** menggunakan fallback in-memory secara diam-diam. Jika `DATABASE_URL` belum diisi, `/api/health` dan endpoint data mengembalikan status HTTP `503`.
 
 ---
 
-## 5. Environment Variables yang Harus Ditambahkan
+## 4. Environment Variables di Vercel
 
-Masuk ke **Settings** -> **Environment Variables** pada project Vercel Anda, lalu tambahkan variabel berikut untuk environment **Preview** dan **Production**:
+Masuk ke **Settings** -> **Environment Variables**, lalu tambahkan variabel berikut untuk environment **Preview** dan **Production**:
 
-| Nama Variabel | Contoh / Keterangan | Wajib? |
+| Nama Variabel | Keterangan | Wajib |
 |---|---|---|
 | `APP_ENV` | `production` | Wajib |
-| `SECRET_KEY` | String acak panjang (min. 32 karakter, mis. hasil `python -c "import secrets; print(secrets.token_hex(32))"`) | **Wajib** |
-| `ADMIN_EMAIL` | `admin@example.com` (atau email admin pilihan Anda) | Disarankan |
-| `ADMIN_PASSWORD` | Password admin yang kuat dan unik | **Wajib** |
-| `DATABASE_URL` | Connection string PostgreSQL dari Neon atau Supabase | **Wajib untuk data persisten** |
-| `TOKEN_MAX_AGE` | `604800` (7 hari dalam detik) | Opsional |
-| `CORS_ALLOWED_ORIGINS` | `https://onlinebookrentalintegratedwork-fron.vercel.app` (same-origin sudah diizinkan otomatis, ini untuk domain tambahan bila ada) | Opsional |
+| `SECRET_KEY` | String acak panjang untuk signing token autentikasi | Wajib |
+| `ADMIN_EMAIL` | Email akun admin awal (default: `admin@example.com`) | Disarankan |
+| `ADMIN_PASSWORD` | Password akun admin awal | Wajib |
+| `DATABASE_URL` | Connection string PostgreSQL Neon (`?sslmode=require`) | Wajib |
+| `TOKEN_MAX_AGE` | Masa berlaku token dalam detik (default: `604800`) | Opsional |
 
-> **Penting**: Jangan pernah menuliskan nilai asli `SECRET_KEY`, `ADMIN_PASSWORD`, atau `DATABASE_URL` ke dalam file kode atau GitHub.
-
----
-
-## 6. Konfigurasi Persistent Database (Neon / Supabase Gratis)
-
-Karena Vercel Python Functions bersifat *stateless* (memori di-reset saat *cold start* atau perpindahan instance), penyimpanan `in-memory-dictionary` tidak mempertahankan data secara permanen. Gunakan database PostgreSQL gratis:
-
-### Opsi A: Neon (Direkomendasikan — Gratis tanpa kartu kredit)
-1. Daftar/login di [https://neon.tech](https://neon.tech) -> **Create a Project** (pilih region terdekat, mis. Singapore).
-2. Pada dashboard project Neon, klik **Connection Details** dan pilih **Pooled connection** (format: `postgresql://neondb_owner:...@ep-...-pooler....aws.neon.tech/neondb?sslmode=require`).
-3. Salin connection string tersebut dan simpan sebagai nilai `DATABASE_URL` di Vercel Environment Variables.
-
-### Opsi B: Supabase (Gratis tanpa kartu kredit)
-1. Daftar/login di [https://supabase.com](https://supabase.com) -> **New Project**.
-2. Buka **Project Settings** -> **Database** -> **Connection string (URI)** dan pilih mode **Transaction pooler** (`port 6543`) yang kompatibel dengan serverless.
-3. Ganti `[YOUR-PASSWORD]` dengan password database Anda, tambahkan `?sslmode=require` bila belum ada, lalu simpan sebagai `DATABASE_URL` di Vercel.
-
-### Cara Kerja Inisialisasi Database di `backend/storage.py`
-- Saat request pertama masuk dengan `DATABASE_URL` aktif, backend otomatis menjalankan `CREATE TABLE IF NOT EXISTS` (non-destruktif) untuk tabel `app_meta`, `users`, `books`, `rentals`, dan `revoked_tokens`.
-- Seed awal buku dan member contoh hanya dijalankan **satu kali** (dikunci secara atomik melalui baris `initial_seed_v1` pada tabel `app_meta`).
-- Seed akun Admin (`ADMIN_EMAIL` & `ADMIN_PASSWORD`) hanya dibuat jika belum ada user ber-role `admin` di tabel `users`.
+*(Variabel `CORS_ALLOWED_ORIGINS` bersifat opsional karena request same-origin pada domain Vercel sudah diizinkan otomatis di `backend/app.py`).*
 
 ---
 
-## 7. Cara Membuat Preview Deployment
+## 5. Langkah Deployment Preview
 
-1. Pastikan `vercel-fullstack` sudah di-push ke GitHub dan seluruh Environment Variables di atas sudah dicentang untuk **Preview**.
-2. Vercel otomatis membuat **Preview Deployment** setiap kali Anda push ke branch `vercel-fullstack`.
-3. Atau secara manual di Vercel Dashboard: buka tab **Deployments** -> **Create Deployment** -> pilih branch `vercel-fullstack` -> klik **Deploy**.
-4. Catat URL Preview yang dihasilkan (misalnya `https://onlinebookrentalintegratedwork-git-vercel-fullstack-...vercel.app`).
-
----
-
-## 8. Cara Memeriksa Function Logs
-
-1. Buka project Vercel Anda -> pilih deployment Preview yang baru selesai.
-2. Klik tab **Logs** (atau **Functions** -> pilih `api/index`).
-3. Uji beberapa request API dari browser, lalu pantau log eksekusi Python untuk memastikan tidak ada error `500`, error import modul, maupun error koneksi `DATABASE_URL`.
+1. Pastikan branch `main` sudah di-push ke GitHub dan Environment Variables sudah terpasang untuk **Preview** (atau gunakan Vercel CLI untuk preview deployment).
+2. Jika ingin membuat Preview Deployment dari Git tanpa langsung menimpa Production, buat deployment melalui **Deployments** -> **Create Deployment** (atau buat branch preview dari `main`), tunggu hingga build kedua service (`frontend` dan `backend`) berstatus **Ready**.
+3. Periksa tab **Logs** untuk memastikan service `backend` (`app:app`) tidak mengalami error import atau koneksi database.
+4. Uji URL Preview pada endpoint berikut:
+   - `GET https://<preview-url>/api/health` -> harus mengembalikan `200 OK` dengan `"storage": "postgresql"` dan `"database_connected": true`.
+   - `GET https://<preview-url>/` -> halaman utama BOOKRENT.
+   - `GET https://<preview-url>/catalog`, `/team`, `/login`, `/register` (termasuk refresh halaman langsung) -> tidak boleh `404`.
+   - Alur Register -> Login -> Sewa Buku -> Return -> Admin Dashboard -> pastikan data tersimpan permanen di Neon PostgreSQL.
 
 ---
 
-## 9. Cara Menguji Endpoint API & Halaman Preview
+## 6. Promosi ke Production & Rollback
 
-Buka URL Preview di browser dan periksa:
-
-1. **Health Check API**:
-   ```text
-   GET https://<preview-url>/api/health
-   ```
-   Pastikan response JSON mengembalikan:
-   - `"success": true`
-   - `"status": "healthy"`
-   - `"storage": "postgresql"`
-   - `"database_configured": true`
-   - `"database_connected": true`
-2. **Halaman Publik & SPA Refresh**:
-   - Buka `/`, `/catalog`, `/team`, `/login`, `/register`, lalu tekan `F5` / refresh pada masing-masing URL (tidak boleh `404`).
-3. **Alur End-to-End dengan Database**:
-   - Lakukan **Register** member baru -> verifikasi dapat **Login** -> sewa buku -> refresh halaman / tunggu beberapa saat lalu cek kembali **My Rentals** untuk memastikan data tetap tersimpan di PostgreSQL.
-   - Login sebagai **Admin** menggunakan `ADMIN_EMAIL` dan `ADMIN_PASSWORD` dari Environment Variables -> uji **User Management**, **Book Management**, dan **Rental Management**.
-
----
-
-## 10. Cara Mempromosikan Deployment Preview Menjadi Production
-
-Setelah seluruh pengujian pada **Preview Deployment** berhasil tanpa error:
-
-1. **Cara 1 (Melalui GitHub Pull Request — Direkomendasikan)**:
-   - Buat Pull Request dari branch `vercel-fullstack` ke `main` di GitHub.
-   - Review perubahan dan lakukan **Merge Pull Request** ke `main`.
-   - Vercel akan otomatis men-deploy branch `main` ke domain production (`https://onlinebookrentalintegratedwork-fron.vercel.app`).
-2. **Cara 2 (Promote langsung dari Vercel Dashboard)**:
-   - Buka tab **Deployments** -> klik menu titik tiga (`...`) pada Preview Deployment yang sudah teruji -> pilih **Promote to Production**.
-
----
-
-## 11. Cara Rollback Jika Deployment Gagal
-
-Jika terjadi kendala setelah update ke Production:
-
-1. Buka project di Vercel Dashboard -> masuk ke tab **Deployments**.
-2. Cari deployment Production sebelumnya yang masih berstatus **Ready** dan berjalan normal.
-3. Klik menu titik tiga (`...`) pada deployment lama tersebut -> pilih **Instant Rollback**.
-4. Domain production akan langsung kembali melayani versi sebelumnya dalam hitungan detik tanpa perlu menunggu build ulang.
+1. Setelah Preview Deployment teruji penuh, lakukan **Promote to Production** di tab **Deployments** Vercel (atau redeploy `main` ke Production).
+2. Jika ditemukan masalah setelah rilis, gunakan **Instant Rollback** pada tab **Deployments** menuju deployment Production sebelumnya yang berstatus **Ready**.

@@ -1,5 +1,4 @@
 from datetime import date, timedelta
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -334,19 +333,14 @@ class OnlineBookRentalAPITestCase(unittest.TestCase):
         inactive_rent = self.client.post("/api/rentals", json={"user_id": "U004", "book_id": "B003"}, headers=admin_headers)
         self.assertEqual(inactive_rent.status_code, 409)
 
-    # ==================== VERCEL FULL-STACK & POSTGRES ADAPTER ====================
-    def test_vercel_entrypoint_and_same_origin_cors(self):
+    # ==================== VERCEL SERVICES & POSTGRES ADAPTER ====================
+    def test_vercel_backend_entrypoint_and_same_origin_cors(self):
         root_dir = Path(__file__).resolve().parent.parent.parent
-        entry_path = root_dir / "api" / "index.py"
+        self.assertFalse((root_dir / "render.yaml").exists(), "Legacy render.yaml must be removed to avoid duplicate backend detection")
+        entry_path = root_dir / "backend" / "app.py"
         self.assertTrue(entry_path.exists())
 
-        spec = importlib.util.spec_from_file_location("vercel_api_index", entry_path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        self.assertTrue(hasattr(module, "app"))
-
-        vercel_client = module.app.test_client()
-        res = vercel_client.get(
+        res = self.client.get(
             "/api/health",
             base_url="https://onlinebookrentalintegratedwork-fron.vercel.app",
             headers={"Origin": "https://onlinebookrentalintegratedwork-fron.vercel.app"},
@@ -357,11 +351,19 @@ class OnlineBookRentalAPITestCase(unittest.TestCase):
             "https://onlinebookrentalintegratedwork-fron.vercel.app",
         )
 
-    def test_root_vercel_json_rewrites_and_public_assets(self):
+    def test_root_vercel_services_and_frontend_assets(self):
         root_dir = Path(__file__).resolve().parent.parent.parent
         vercel_cfg = json.loads((root_dir / "vercel.json").read_text(encoding="utf-8"))
+
+        services = vercel_cfg.get("services", {})
+        self.assertEqual(services.get("frontend", {}).get("root"), "frontend/")
+        self.assertIsNone(services.get("frontend", {}).get("framework"))
+        self.assertEqual(services.get("backend", {}).get("root"), "backend/")
+        self.assertEqual(services.get("backend", {}).get("framework"), "flask")
+        self.assertEqual(services.get("backend", {}).get("entrypoint"), "app:app")
+
         rewrites = vercel_cfg.get("rewrites", [])
-        self.assertGreaterEqual(len(rewrites), 3)
+        self.assertGreaterEqual(len(rewrites), 5)
 
         def _resolve_rewrite(path):
             for rule in rewrites:
@@ -370,21 +372,35 @@ class OnlineBookRentalAPITestCase(unittest.TestCase):
                     return rule["destination"]
             return None
 
-        self.assertEqual(_resolve_rewrite("/api/health"), "/api/index")
-        self.assertEqual(_resolve_rewrite("/api/auth/login"), "/api/index")
-        self.assertEqual(_resolve_rewrite("/api"), "/api/index")
-        for spa_path in ("/catalog", "/team", "/login", "/register", "/admin/dashboard", "/admin/users"):
-            self.assertEqual(_resolve_rewrite(spa_path), "/index.html")
+        self.assertEqual(_resolve_rewrite("/api/health"), {"service": "backend"})
+        self.assertEqual(_resolve_rewrite("/api/auth/login"), {"service": "backend"})
+        self.assertEqual(_resolve_rewrite("/api"), {"service": "backend"})
         for asset_path in ("/styles.css", "/app.js", "/config.js", "/team-data.js", "/assets/member-placeholder.svg"):
-            self.assertIsNone(_resolve_rewrite(asset_path))
-            self.assertTrue((root_dir / "public" / asset_path.lstrip("/")).exists())
+            self.assertEqual(_resolve_rewrite(asset_path), {"service": "frontend"})
+            self.assertTrue((root_dir / "frontend" / asset_path.lstrip("/")).exists())
+        for spa_path in ("/", "/catalog", "/team", "/login", "/register", "/admin/dashboard", "/admin/users"):
+            self.assertEqual(_resolve_rewrite(spa_path), {"service": "frontend", "path": "/index.html"})
 
-    def test_production_env_guards_and_postgres_adapter_health(self):
-        with patch.dict(os.environ, {"APP_ENV": "production", "SECRET_KEY": "", "ADMIN_PASSWORD": ""}, clear=False):
+        fe_vercel = json.loads((root_dir / "frontend" / "vercel.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(fe_vercel.get("rewrites", [])), 1)
+
+    def test_production_env_guards_and_no_silent_inmemory_fallback(self):
+        with patch.dict(os.environ, {"APP_ENV": "production", "SECRET_KEY": "", "ADMIN_PASSWORD": "", "DATABASE_URL": ""}, clear=False):
             with self.assertRaises(RuntimeError):
                 resolve_secret_key()
             with self.assertRaises(RuntimeError):
                 get_admin_password()
+
+            health_res = self.client.get("/api/health")
+            self.assertEqual(health_res.status_code, 503)
+            health_json = health_res.get_json()
+            self.assertFalse(health_json["success"])
+            self.assertEqual(health_json["status"], "unhealthy")
+            self.assertEqual(health_json["storage"], "unconfigured")
+
+            books_res = self.client.get("/api/books")
+            self.assertEqual(books_res.status_code, 503)
+            self.assertFalse(books_res.get_json()["success"])
 
         class _FakeCursor:
             def __init__(self, row=None):
