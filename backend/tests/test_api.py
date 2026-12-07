@@ -1,8 +1,16 @@
 from datetime import date, timedelta
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
 import unittest
+from unittest.mock import patch
 
 from app import app
-from data import reset_store, STORE
+from data import get_admin_password, reset_store, STORE
+from security import resolve_secret_key
+import storage
 
 
 class OnlineBookRentalAPITestCase(unittest.TestCase):
@@ -325,6 +333,107 @@ class OnlineBookRentalAPITestCase(unittest.TestCase):
         # Inactive user rejection (admin attempts to rent for U004 inactive user)
         inactive_rent = self.client.post("/api/rentals", json={"user_id": "U004", "book_id": "B003"}, headers=admin_headers)
         self.assertEqual(inactive_rent.status_code, 409)
+
+    # ==================== VERCEL FULL-STACK & POSTGRES ADAPTER ====================
+    def test_vercel_entrypoint_and_same_origin_cors(self):
+        root_dir = Path(__file__).resolve().parent.parent.parent
+        entry_path = root_dir / "api" / "index.py"
+        self.assertTrue(entry_path.exists())
+
+        spec = importlib.util.spec_from_file_location("vercel_api_index", entry_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertTrue(hasattr(module, "app"))
+
+        vercel_client = module.app.test_client()
+        res = vercel_client.get(
+            "/api/health",
+            base_url="https://onlinebookrentalintegratedwork-fron.vercel.app",
+            headers={"Origin": "https://onlinebookrentalintegratedwork-fron.vercel.app"},
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(
+            res.headers.get("Access-Control-Allow-Origin"),
+            "https://onlinebookrentalintegratedwork-fron.vercel.app",
+        )
+
+    def test_root_vercel_json_rewrites_and_public_assets(self):
+        root_dir = Path(__file__).resolve().parent.parent.parent
+        vercel_cfg = json.loads((root_dir / "vercel.json").read_text(encoding="utf-8"))
+        rewrites = vercel_cfg.get("rewrites", [])
+        self.assertGreaterEqual(len(rewrites), 3)
+
+        def _resolve_rewrite(path):
+            for rule in rewrites:
+                pattern = "^" + rule["source"].replace("(.*)", ".*") + "$"
+                if re.match(pattern, path):
+                    return rule["destination"]
+            return None
+
+        self.assertEqual(_resolve_rewrite("/api/health"), "/api/index")
+        self.assertEqual(_resolve_rewrite("/api/auth/login"), "/api/index")
+        self.assertEqual(_resolve_rewrite("/api"), "/api/index")
+        for spa_path in ("/catalog", "/team", "/login", "/register", "/admin/dashboard", "/admin/users"):
+            self.assertEqual(_resolve_rewrite(spa_path), "/index.html")
+        for asset_path in ("/styles.css", "/app.js", "/config.js", "/team-data.js", "/assets/member-placeholder.svg"):
+            self.assertIsNone(_resolve_rewrite(asset_path))
+            self.assertTrue((root_dir / "public" / asset_path.lstrip("/")).exists())
+
+    def test_production_env_guards_and_postgres_adapter_health(self):
+        with patch.dict(os.environ, {"APP_ENV": "production", "SECRET_KEY": "", "ADMIN_PASSWORD": ""}, clear=False):
+            with self.assertRaises(RuntimeError):
+                resolve_secret_key()
+            with self.assertRaises(RuntimeError):
+                get_admin_password()
+
+        class _FakeCursor:
+            def __init__(self, row=None):
+                self._row = row
+
+            def fetchone(self):
+                return self._row
+
+            def fetchall(self):
+                return []
+
+        class _FakeTx:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        class _FakeConn:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def transaction(self):
+                return _FakeTx()
+
+            def execute(self, sql, _params=None):
+                if "INSERT INTO app_meta" in sql:
+                    return _FakeCursor(None)
+                if "SELECT 1 FROM users WHERE role = 'admin'" in sql:
+                    return _FakeCursor({"?column?": 1})
+                if "SELECT 1" in sql:
+                    return _FakeCursor({"?column?": 1})
+                return _FakeCursor(None)
+
+        storage.reset_pg_state_cache()
+        try:
+            with patch.dict(os.environ, {"DATABASE_URL": "postgres://user:pass@ep-demo.neon.tech/neondb?sslmode=require"}):
+                self.assertTrue(storage.is_postgres_enabled())
+                self.assertTrue(storage.get_database_url().startswith("postgresql://"))
+                with patch.object(storage, "_connect", return_value=_FakeConn()):
+                    health = storage.check_storage_health()
+                    self.assertEqual(health["storage"], "postgresql")
+                    self.assertTrue(health["database_configured"])
+                    self.assertTrue(health["database_connected"])
+        finally:
+            storage.reset_pg_state_cache()
 
 
 if __name__ == "__main__":

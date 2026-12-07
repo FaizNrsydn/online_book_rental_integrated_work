@@ -1,13 +1,13 @@
 // BOOKRENT Front-End Runtime Configuration
-// Atur PRODUCTION_API_BASE_URL ketika backend REST API sudah memiliki alamat publik (HTTPS/HTTP).
-// Contoh: "https://api-bookrent.example.com/api" atau "http://203.0.113.10:5000/api"
-// Jangan gunakan localhost untuk PRODUCTION_API_BASE_URL dan jangan menaruh secret/kredensial di file ini.
+// Frontend dan backend berjalan dalam satu Vercel Project (same-origin),
+// sehingga baik lingkungan lokal maupun production memanggil relative URL "/api".
+// Jangan menaruh URL eksternal lama, localhost production, atau secret/kredensial di file ini.
 (function configureBookrent() {
   var hostname = window.location && window.location.hostname ? window.location.hostname : "";
   var isLocalHost = hostname === "localhost" || hostname === "127.0.0.1" || hostname === "";
 
   var LOCAL_API_BASE_URL = "/api";
-  var PRODUCTION_API_BASE_URL = "https://ip-172-31-28-81.tail833b27.ts.net/api";
+  var PRODUCTION_API_BASE_URL = "/api";
 
   var existing = window.BOOKRENT_CONFIG || {};
   var resolvedApiUrl = existing.API_BASE_URL;

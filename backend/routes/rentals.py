@@ -2,28 +2,15 @@
 from datetime import date, timedelta
 from flask import Blueprint, g, request
 
-from data import STORE, STORE_LOCK
 from security import require_auth, require_role
+import storage
+from storage import StorageError
 from utils import (
-    allowed_fields, failure, get_json_body, next_id, parse_iso_date, rental_view, success
+    allowed_fields, failure, get_json_body, parse_iso_date, success
 )
 
 rentals_bp = Blueprint("rentals", __name__, url_prefix="/api/rentals")
 RENTAL_UPDATE_FIELDS = {"user_id", "book_id", "rental_date", "due_date"}
-
-
-def _validate_rental_references(user_id, book_id):
-    user = STORE["users"].get(user_id)
-    if not user:
-        return None, None, ("Pengguna tidak ditemukan.", 404)
-    if user["account_status"] != "active":
-        return None, None, ("Hanya pengguna dengan account_status active yang dapat menyewa buku.", 409)
-    book = STORE["books"].get(book_id)
-    if not book:
-        return None, None, ("Buku tidak ditemukan.", 404)
-    if not book["is_active"]:
-        return None, None, ("Buku sedang tidak aktif dan tidak dapat disewa.", 409)
-    return user, book, None
 
 
 @rentals_bp.get("")
@@ -31,7 +18,7 @@ def _validate_rental_references(user_id, book_id):
 def list_rentals():
     requested_user_id = request.args.get("user_id")
     status = request.args.get("status")
-    keyword = request.args.get("search", "").strip().lower()
+    keyword = request.args.get("search", "")
 
     if g.current_user["role"] == "member":
         if requested_user_id and requested_user_id != g.current_user["user_id"]:
@@ -40,20 +27,11 @@ def list_rentals():
     else:
         effective_user_id = requested_user_id
 
-    with STORE_LOCK:
-        rentals = [rental_view(r, STORE) for r in STORE["rentals"].values()]
-
-    if effective_user_id:
-        rentals = [r for r in rentals if r["user_id"] == effective_user_id]
-    if status:
-        rentals = [r for r in rentals if r["status"] == status]
-    if keyword:
-        rentals = [
-            r for r in rentals
-            if keyword in r["rental_id"].lower()
-            or keyword in str(r.get("user_name") or "").lower()
-            or keyword in str(r.get("book_title") or "").lower()
-        ]
+    rentals = storage.list_rentals(
+        user_id=effective_user_id,
+        status=status,
+        search=keyword,
+    )
     return success(rentals, "Daftar transaksi berhasil diambil.")
 
 
@@ -87,38 +65,22 @@ def create_rental():
     if due_date < rental_date:
         return failure("due_date tidak boleh lebih awal daripada rental_date.", 400)
 
-    with STORE_LOCK:
-        _, book, reference_error = _validate_rental_references(user_id, book_id)
-        if reference_error:
-            return failure(*reference_error)
-        if book["available_copies"] <= 0:
-            return failure("Stok buku tidak tersedia untuk disewa.", 409)
-        rental_id = next_id("R", STORE["rentals"])
-        rental = {
-            "rental_id": rental_id,
-            "user_id": user_id,
-            "book_id": book_id,
-            "rental_date": rental_date.isoformat(),
-            "due_date": due_date.isoformat(),
-            "return_date": None,
-            "status": "borrowed",
-        }
-        STORE["rentals"][rental_id] = rental
-        book["available_copies"] -= 1
-        result = rental_view(rental, STORE)
+    try:
+        result = storage.create_rental(user_id.strip(), book_id.strip(), rental_date, due_date)
+    except StorageError as exc:
+        return failure(exc.message, exc.status_code, exc.details)
     return success(result, "Penyewaan buku berhasil dibuat dan stok telah diperbarui.", 201)
 
 
 @rentals_bp.get("/<rental_id>")
 @require_auth
 def get_rental(rental_id):
-    with STORE_LOCK:
-        rental = STORE["rentals"].get(rental_id)
-        if not rental:
-            return failure("Transaksi penyewaan tidak ditemukan.", 404)
-        if g.current_user["role"] == "member" and rental["user_id"] != g.current_user["user_id"]:
-            return failure("Akses ditolak. Member tidak boleh mengakses transaksi member lain.", 403)
-        return success(rental_view(rental, STORE), "Detail transaksi berhasil diambil.")
+    rental = storage.get_rental(rental_id)
+    if not rental:
+        return failure("Transaksi penyewaan tidak ditemukan.", 404)
+    if g.current_user["role"] == "member" and rental["user_id"] != g.current_user["user_id"]:
+        return failure("Akses ditolak. Member tidak boleh mengakses transaksi member lain.", 403)
+    return success(rental, "Detail transaksi berhasil diambil.")
 
 
 @rentals_bp.put("/<rental_id>")
@@ -133,45 +95,29 @@ def update_rental(rental_id):
     if not body:
         return failure("Minimal satu atribut harus dikirim untuk diperbarui.", 400)
 
-    with STORE_LOCK:
-        rental = STORE["rentals"].get(rental_id)
-        if not rental:
-            return failure("Transaksi penyewaan tidak ditemukan.", 404)
-        if rental["return_date"] is not None:
-            return failure("Transaksi yang sudah dikembalikan tidak dapat diperbarui.", 409)
+    existing = storage.get_rental(rental_id)
+    if not existing:
+        return failure("Transaksi penyewaan tidak ditemukan.", 404)
 
-        new_user_id = body.get("user_id", rental["user_id"])
-        new_book_id = body.get("book_id", rental["book_id"])
-        if not isinstance(new_user_id, str) or not new_user_id.strip() or not isinstance(new_book_id, str) or not new_book_id.strip():
-            return failure("user_id dan book_id harus berupa string yang tidak kosong.", 400)
-        _, new_book, reference_error = _validate_rental_references(new_user_id, new_book_id)
-        if reference_error:
-            return failure(*reference_error)
+    new_user_id = body.get("user_id", existing["user_id"])
+    new_book_id = body.get("book_id", existing["book_id"])
+    if not isinstance(new_user_id, str) or not new_user_id.strip() or not isinstance(new_book_id, str) or not new_book_id.strip():
+        return failure("user_id dan book_id harus berupa string yang tidak kosong.", 400)
 
-        try:
-            new_rental_date = parse_iso_date(body.get("rental_date", rental["rental_date"]), "rental_date")
-            new_due_date = parse_iso_date(body.get("due_date", rental["due_date"]), "due_date")
-        except ValueError as exc:
-            return failure(str(exc), 400)
-        if new_due_date < new_rental_date:
-            return failure("due_date tidak boleh lebih awal daripada rental_date.", 400)
+    try:
+        new_rental_date = parse_iso_date(body.get("rental_date", existing["rental_date"]), "rental_date")
+        new_due_date = parse_iso_date(body.get("due_date", existing["due_date"]), "due_date")
+    except ValueError as exc:
+        return failure(str(exc), 400)
+    if new_due_date < new_rental_date:
+        return failure("due_date tidak boleh lebih awal daripada rental_date.", 400)
 
-        old_book_id = rental["book_id"]
-        if new_book_id != old_book_id:
-            if new_book["available_copies"] <= 0:
-                return failure("Stok buku pengganti tidak tersedia.", 409)
-            old_book = STORE["books"].get(old_book_id)
-            if old_book:
-                if old_book["available_copies"] >= old_book["total_copies"]:
-                    return failure("Stok buku lama tidak konsisten.", 409)
-                old_book["available_copies"] += 1
-            new_book["available_copies"] -= 1
-
-        rental["user_id"] = new_user_id
-        rental["book_id"] = new_book_id
-        rental["rental_date"] = new_rental_date.isoformat()
-        rental["due_date"] = new_due_date.isoformat()
-        result = rental_view(rental, STORE)
+    try:
+        result = storage.update_rental(
+            rental_id, new_user_id.strip(), new_book_id.strip(), new_rental_date, new_due_date
+        )
+    except StorageError as exc:
+        return failure(exc.message, exc.status_code, exc.details)
     return success(result, "Transaksi penyewaan berhasil diperbarui.")
 
 
@@ -189,40 +135,18 @@ def return_rental(rental_id):
     except ValueError as exc:
         return failure(str(exc), 400)
 
-    with STORE_LOCK:
-        rental = STORE["rentals"].get(rental_id)
-        if not rental:
-            return failure("Transaksi penyewaan tidak ditemukan.", 404)
-        if g.current_user["role"] == "member" and rental["user_id"] != g.current_user["user_id"]:
-            return failure("Akses ditolak. Member hanya dapat mengembalikan buku miliknya sendiri.", 403)
-        if rental["return_date"] is not None:
-            return failure("Buku pada transaksi ini sudah dikembalikan.", 409)
-        rental_date = parse_iso_date(rental["rental_date"], "rental_date")
-        if return_date < rental_date:
-            return failure("return_date tidak boleh lebih awal daripada rental_date.", 400)
-        book = STORE["books"].get(rental["book_id"])
-        if not book:
-            return failure("Data buku terkait transaksi tidak ditemukan.", 409)
-        if book["available_copies"] >= book["total_copies"]:
-            return failure("Stok tidak dapat ditambah karena sudah mencapai total_copies.", 409)
-        rental["return_date"] = return_date.isoformat()
-        rental["status"] = "returned"
-        book["available_copies"] += 1
-        result = rental_view(rental, STORE)
+    try:
+        result = storage.return_rental(rental_id, return_date, g.current_user)
+    except StorageError as exc:
+        return failure(exc.message, exc.status_code, exc.details)
     return success(result, "Pengembalian berhasil diproses dan stok buku telah diperbarui.")
 
 
 @rentals_bp.delete("/<rental_id>")
 @require_role("admin")
 def delete_rental(rental_id):
-    with STORE_LOCK:
-        rental = STORE["rentals"].get(rental_id)
-        if not rental:
-            return failure("Transaksi penyewaan tidak ditemukan.", 404)
-        if rental["return_date"] is None:
-            book = STORE["books"].get(rental["book_id"])
-            if book and book["available_copies"] < book["total_copies"]:
-                book["available_copies"] += 1
-        deleted = STORE["rentals"].pop(rental_id)
-        result = rental_view(deleted, STORE)
+    try:
+        result = storage.delete_rental(rental_id)
+    except StorageError as exc:
+        return failure(exc.message, exc.status_code, exc.details)
     return success(result, "Transaksi berhasil dihapus. Jika transaksi masih aktif, stok buku telah dikembalikan.")

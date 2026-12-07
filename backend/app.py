@@ -10,8 +10,13 @@ from routes.books import books_bp
 from routes.rentals import rentals_bp
 from routes.users import users_bp
 from security import resolve_secret_key
+import storage
 
-FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+ROOT_DIR = Path(__file__).resolve().parent.parent
+PUBLIC_DIR = ROOT_DIR / "public"
+LEGACY_FRONTEND_DIR = ROOT_DIR / "frontend"
+FRONTEND_DIR = PUBLIC_DIR if PUBLIC_DIR.exists() else LEGACY_FRONTEND_DIR
+
 DEFAULT_CORS_ORIGINS = (
     "http://localhost:5000,http://127.0.0.1:5000,"
     "http://localhost:3000,http://127.0.0.1:3000,"
@@ -44,9 +49,10 @@ def create_app():
     @app.after_request
     def add_cors_headers(response):
         origin = request.headers.get("Origin", "").rstrip("/")
+        request_origin = request.host_url.rstrip("/")
         if "*" in allowed_origins:
             response.headers["Access-Control-Allow-Origin"] = "*"
-        elif origin and origin in allowed_origins:
+        elif origin and (origin in allowed_origins or origin == request_origin):
             response.headers["Access-Control-Allow-Origin"] = origin
             response.headers["Vary"] = "Origin"
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
@@ -88,13 +94,16 @@ def create_app():
 
     @app.get("/api/health")
     def health():
+        db_info = storage.check_storage_health()
+        healthy = (not db_info["database_configured"]) or db_info["database_connected"]
+        status_code = 200 if healthy else 503
         return jsonify({
-            "success": True,
-            "status": "healthy",
-            "message": "API is healthy.",
-            "storage": "in-memory-dictionary",
+            "success": healthy,
+            "status": "healthy" if healthy else "degraded",
+            "message": "API is healthy." if healthy else "Database connection failed.",
             "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+            **db_info,
+        }), status_code
 
     @app.get("/api")
     def api_index():

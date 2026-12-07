@@ -1,15 +1,30 @@
-"""In-memory data store for Online Book Rental System.
+"""Initial seed definitions and in-memory fallback store for BOOKRENT.
 
-The assignment prohibits a database. User, Book, and Rental records are kept
-in Python dictionaries and reset when the Flask process restarts.
-Credentials and revoked tokens are kept separately so password hashes are never
-returned by the User CRUD endpoints.
+In serverless production (Vercel), persistent data is stored in PostgreSQL
+via storage.py when DATABASE_URL is configured. When DATABASE_URL is omitted
+(such as local unit testing), STORE/CREDENTIALS/REVOKED_TOKENS act as an
+in-memory fallback.
 """
 from copy import deepcopy
-import os
 from datetime import date, timedelta
+import os
 from threading import RLock
 from werkzeug.security import generate_password_hash
+
+
+def get_admin_email():
+    """Return initial admin email from ADMIN_EMAIL env var or default."""
+    return os.environ.get("ADMIN_EMAIL", "admin@example.com").strip().lower() or "admin@example.com"
+
+
+def get_admin_password():
+    """Return initial admin password from ADMIN_PASSWORD env var; required in production."""
+    password = os.environ.get("ADMIN_PASSWORD", "").strip()
+    if password:
+        return password
+    if os.environ.get("APP_ENV", "development").lower() == "production":
+        raise RuntimeError("ADMIN_PASSWORD wajib diatur pada environment production.")
+    return "Admin123!"  # Kredensial demo lokal saja; jangan gunakan di production.
 
 
 def _build_initial_store():
@@ -28,7 +43,7 @@ def _build_initial_store():
             "U002": {
                 "user_id": "U002",
                 "full_name": "Admin Perpustakaan",
-                "email": "admin@example.com",
+                "email": get_admin_email(),
                 "phone_number": "081234567891",
                 "address": "Purwokerto, Indonesia",
                 "role": "admin",
@@ -171,22 +186,17 @@ def _build_initial_store():
     }
 
 
+def _build_initial_credentials():
+    return {
+        "U001": generate_password_hash("Member123!"),
+        "U002": generate_password_hash(get_admin_password()),
+        "U003": generate_password_hash("Member123!"),
+        "U004": generate_password_hash("Member123!"),
+    }
+
+
 INITIAL_STORE = _build_initial_store()
-
-# Demo credentials for the seeded users. Password hashes are never exposed
-# through /api/users or other public User responses.
-_admin_password = os.environ.get("ADMIN_PASSWORD")
-if os.environ.get("APP_ENV", "development").lower() == "production" and not _admin_password:
-    raise RuntimeError("ADMIN_PASSWORD wajib diatur pada environment production.")
-if not _admin_password:
-    _admin_password = "Admin123!"  # Kredensial demo lokal saja; jangan gunakan di production.
-
-INITIAL_CREDENTIALS = {
-    "U001": generate_password_hash("Member123!"),
-    "U002": generate_password_hash(_admin_password),
-    "U003": generate_password_hash("Member123!"),
-    "U004": generate_password_hash("Member123!"),
-}
+INITIAL_CREDENTIALS = _build_initial_credentials()
 
 STORE = deepcopy(INITIAL_STORE)
 CREDENTIALS = deepcopy(INITIAL_CREDENTIALS)
@@ -201,5 +211,5 @@ def reset_store():
         STORE.clear()
         STORE.update(fresh)
         CREDENTIALS.clear()
-        CREDENTIALS.update(deepcopy(INITIAL_CREDENTIALS))
+        CREDENTIALS.update(_build_initial_credentials())
         REVOKED_TOKENS.clear()

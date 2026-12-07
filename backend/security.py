@@ -6,7 +6,7 @@ import secrets
 from flask import current_app, g, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from data import REVOKED_TOKENS, STORE, STORE_LOCK
+import storage
 from utils import failure
 
 _EPHEMERAL_DEV_SECRET = secrets.token_hex(32)
@@ -67,15 +67,15 @@ def authenticate_request():
     if not jti or not user_id:
         return None, None, ("Token autentikasi tidak lengkap.", 401)
 
-    with STORE_LOCK:
-        if jti in REVOKED_TOKENS:
-            return None, None, ("Sesi telah logout. Silakan login kembali.", 401)
-        user = STORE["users"].get(user_id)
-        if not user:
-            return None, None, ("Akun pengguna tidak ditemukan.", 401)
-        if user.get("account_status") != "active":
-            return None, None, ("Akun tidak aktif. Hubungi administrator.", 403)
-        return dict(user), jti, None
+    if storage.is_token_revoked(jti):
+        return None, None, ("Sesi telah logout. Silakan login kembali.", 401)
+
+    user = storage.get_user(user_id)
+    if not user:
+        return None, None, ("Akun pengguna tidak ditemukan.", 401)
+    if user.get("account_status") != "active":
+        return None, None, ("Akun tidak aktif. Hubungi administrator.", 403)
+    return user, jti, None
 
 
 def get_optional_user():

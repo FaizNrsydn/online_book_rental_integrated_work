@@ -1,10 +1,10 @@
 """Register, login, logout, and current-user endpoints for BOOKRENT."""
 from flask import Blueprint, g, request
-from werkzeug.security import check_password_hash, generate_password_hash
 
-from data import CREDENTIALS, REVOKED_TOKENS, STORE, STORE_LOCK
 from security import authenticate_request, generate_auth_token, require_auth
-from utils import failure, get_json_body, next_id, success
+import storage
+from storage import StorageError
+from utils import failure, get_json_body, success
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
@@ -45,29 +45,22 @@ def register():
     if "confirm_password" in body and password != confirm_password:
         return failure("Password dan konfirmasi password tidak sama.", 400)
 
-    normalized_email = email.strip().lower()
-    with STORE_LOCK:
-        duplicate = any(
-            user["email"].strip().lower() == normalized_email
-            for user in STORE["users"].values()
+    try:
+        user = storage.create_user(
+            {
+                "full_name": full_name.strip(),
+                "email": email.strip().lower(),
+                "phone_number": phone_number.strip(),
+                "address": address.strip(),
+                "role": "member",
+                "account_status": "active",
+            },
+            password,
         )
-        if duplicate:
-            return failure("Email sudah terdaftar.", 409)
+    except StorageError as exc:
+        return failure(exc.message, exc.status_code, exc.details)
 
-        user_id = next_id("U", STORE["users"])
-        user = {
-            "user_id": user_id,
-            "full_name": full_name.strip(),
-            "email": normalized_email,
-            "phone_number": phone_number.strip(),
-            "address": address.strip(),
-            "role": "member",
-            "account_status": "active",
-        }
-        STORE["users"][user_id] = user
-        CREDENTIALS[user_id] = generate_password_hash(password)
-        token = generate_auth_token(user)
-
+    token = generate_auth_token(user)
     return success(
         _public_user(user),
         "Registrasi berhasil. Akun dibuat sebagai Member.",
@@ -87,34 +80,20 @@ def login():
     if not isinstance(email, str) or not isinstance(password, str) or not email.strip() or not password:
         return failure("Email dan password wajib diisi.", 400)
 
-    normalized_email = email.strip().lower()
-    with STORE_LOCK:
-        user = next(
-            (item for item in STORE["users"].values()
-             if item["email"].strip().lower() == normalized_email),
-            None,
-        )
-        if not user:
-            return failure("Email atau password salah.", 401)
-        if user["account_status"] != "active":
-            return failure("Akun tidak aktif. Hubungi administrator.", 403)
+    try:
+        user = storage.verify_user_credentials(email, password)
+    except StorageError as exc:
+        return failure(exc.message, exc.status_code, exc.details)
 
-        password_hash = CREDENTIALS.get(user["user_id"])
-        if not password_hash or not check_password_hash(password_hash, password):
-            return failure("Email atau password salah.", 401)
-
-        result = _public_user(user)
-        token = generate_auth_token(user)
-
-    return success(result, "Login berhasil.", token=token)
+    token = generate_auth_token(user)
+    return success(_public_user(user), "Login berhasil.", token=token)
 
 
 @auth_bp.post("/logout")
 def logout():
     _, jti, err = authenticate_request()
     if not err and jti:
-        with STORE_LOCK:
-            REVOKED_TOKENS.add(jti)
+        storage.revoke_token(jti)
     return success(None, "Logout berhasil.")
 
 
