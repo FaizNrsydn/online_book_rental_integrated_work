@@ -1,4 +1,5 @@
 """User CRUD endpoints (Admin-protected except own-profile read)."""
+import secrets
 from flask import Blueprint, g, request
 
 from security import require_auth, require_role
@@ -50,7 +51,7 @@ def create_user():
             return failure("Password minimal harus terdiri dari 8 karakter.", 400)
         password_to_hash = raw_password
     else:
-        password_to_hash = "Member123!"
+        password_to_hash = secrets.token_urlsafe(24)
 
     try:
         user = storage.create_user(

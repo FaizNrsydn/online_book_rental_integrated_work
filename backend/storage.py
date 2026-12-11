@@ -240,32 +240,35 @@ def _ensure_postgres_ready():
                 ).fetchone()
 
                 if seed_claim is not None:
-                    sample_users = INITIAL_STORE["users"]
-                    for uid, user in sample_users.items():
-                        if user["role"] == "admin":
-                            continue
-                        conn.execute(
-                            """
-                            INSERT INTO users (
-                                user_id, full_name, email, phone_number, address,
-                                role, account_status, password_hash
+                    is_prod = is_production_env()
+                    if not is_prod:
+                        sample_users = INITIAL_STORE["users"]
+                        for uid, user in sample_users.items():
+                            if user["role"] == "admin":
+                                continue
+                            conn.execute(
+                                """
+                                INSERT INTO users (
+                                    user_id, full_name, email, phone_number, address,
+                                    role, account_status, password_hash
+                                )
+                                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                                ON CONFLICT (user_id) DO NOTHING
+                                """,
+                                (
+                                    uid,
+                                    user["full_name"],
+                                    user["email"].strip().lower(),
+                                    user["phone_number"],
+                                    user["address"],
+                                    user["role"],
+                                    user["account_status"],
+                                    generate_password_hash("Member123!"),
+                                ),
                             )
-                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                            ON CONFLICT (user_id) DO NOTHING
-                            """,
-                            (
-                                uid,
-                                user["full_name"],
-                                user["email"].strip().lower(),
-                                user["phone_number"],
-                                user["address"],
-                                user["role"],
-                                user["account_status"],
-                                generate_password_hash("Member123!"),
-                            ),
-                        )
 
                     for bid, book in INITIAL_STORE["books"].items():
+                        initial_available = book["total_copies"] if is_prod else book["available_copies"]
                         conn.execute(
                             """
                             INSERT INTO books (
@@ -283,34 +286,35 @@ def _ensure_postgres_ready():
                                 book["isbn"],
                                 book["publication_year"],
                                 book["total_copies"],
-                                book["available_copies"],
+                                initial_available,
                                 book["is_active"],
                             ),
                         )
 
-                    # Ensure admin exists before inserting sample rentals if any rental references admin.
+                    # Admin account is always seeded from ADMIN_EMAIL and ADMIN_PASSWORD env vars if missing.
                     _seed_admin_if_missing(conn)
 
-                    for rid, rental in INITIAL_STORE["rentals"].items():
-                        conn.execute(
-                            """
-                            INSERT INTO rentals (
-                                rental_id, user_id, book_id, rental_date,
-                                due_date, return_date, status
+                    if not is_prod:
+                        for rid, rental in INITIAL_STORE["rentals"].items():
+                            conn.execute(
+                                """
+                                INSERT INTO rentals (
+                                    rental_id, user_id, book_id, rental_date,
+                                    due_date, return_date, status
+                                )
+                                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                                ON CONFLICT (rental_id) DO NOTHING
+                                """,
+                                (
+                                    rid,
+                                    rental["user_id"],
+                                    rental["book_id"],
+                                    rental["rental_date"],
+                                    rental["due_date"],
+                                    rental["return_date"],
+                                    rental["status"],
+                                ),
                             )
-                            VALUES (%s, %s, %s, %s, %s, %s, %s)
-                            ON CONFLICT (rental_id) DO NOTHING
-                            """,
-                            (
-                                rid,
-                                rental["user_id"],
-                                rental["book_id"],
-                                rental["rental_date"],
-                                rental["due_date"],
-                                rental["return_date"],
-                                rental["status"],
-                            ),
-                        )
                 else:
                     _seed_admin_if_missing(conn)
 

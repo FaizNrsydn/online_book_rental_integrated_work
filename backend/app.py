@@ -3,16 +3,24 @@ from datetime import datetime, timezone
 import os
 from pathlib import Path
 
-from flask import Flask, jsonify, request, send_from_directory
-
-from routes.auth import auth_bp
-from routes.books import books_bp
-from routes.rentals import rentals_bp
-from routes.users import users_bp
-from security import resolve_secret_key
-import storage
+from dotenv import load_dotenv
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+BACKEND_DIR = Path(__file__).resolve().parent
+# Load local .env files before importing modules that read environment configuration.
+# override=False ensures platform environment variables (e.g. Vercel) take precedence.
+load_dotenv(ROOT_DIR / ".env", override=False)
+load_dotenv(BACKEND_DIR / ".env", override=False)
+
+from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
+
+from routes.auth import auth_bp  # noqa: E402
+from routes.books import books_bp  # noqa: E402
+from routes.rentals import rentals_bp  # noqa: E402
+from routes.users import users_bp  # noqa: E402
+from security import resolve_secret_key  # noqa: E402
+import storage  # noqa: E402
+
 FRONTEND_DIR = ROOT_DIR / "frontend"
 
 DEFAULT_CORS_ORIGINS = (

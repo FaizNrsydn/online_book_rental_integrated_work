@@ -191,12 +191,18 @@ def _build_initial_store():
 
 
 def _build_initial_credentials():
-    return {
-        "U001": generate_password_hash("Member123!"),
-        "U002": generate_password_hash(get_admin_password()),
-        "U003": generate_password_hash("Member123!"),
-        "U004": generate_password_hash("Member123!"),
-    }
+    is_prod = (
+        os.environ.get("APP_ENV", "").strip().lower() == "production"
+        or os.environ.get("VERCEL_ENV", "").strip().lower() == "production"
+    )
+    creds = {"U002": generate_password_hash(get_admin_password())}
+    if not is_prod:
+        creds.update({
+            "U001": generate_password_hash("Member123!"),
+            "U003": generate_password_hash("Member123!"),
+            "U004": generate_password_hash("Member123!"),
+        })
+    return creds
 
 
 INITIAL_STORE = _build_initial_store()

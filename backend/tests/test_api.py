@@ -451,6 +451,77 @@ class OnlineBookRentalAPITestCase(unittest.TestCase):
         finally:
             storage.reset_pg_state_cache()
 
+    def test_demo_accounts_not_seeded_in_production(self):
+        from data import _build_initial_credentials
+
+        with patch.dict(
+            os.environ,
+            {"APP_ENV": "production", "ADMIN_EMAIL": "prodadmin@bookrent.test", "ADMIN_PASSWORD": "StrongProdPassword!99"},
+            clear=False,
+        ):
+            creds = _build_initial_credentials()
+            self.assertEqual(set(creds.keys()), {"U002"})
+
+        executed = []
+
+        class _SeedFakeCursor:
+            def __init__(self, row=None):
+                self._row = row
+
+            def fetchone(self):
+                return self._row
+
+            def fetchall(self):
+                return []
+
+        class _SeedFakeTx:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        class _SeedFakeConn:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def transaction(self):
+                return _SeedFakeTx()
+
+            def execute(self, sql, params=None):
+                executed.append((sql, params))
+                if "INSERT INTO app_meta" in sql:
+                    return _SeedFakeCursor({"key": "initial_seed_v1"})
+                if "SELECT 1 FROM users WHERE role = 'admin'" in sql:
+                    return _SeedFakeCursor(None)
+                return _SeedFakeCursor(None)
+
+        storage.reset_pg_state_cache()
+        try:
+            with patch.dict(
+                os.environ,
+                {
+                    "APP_ENV": "production",
+                    "DATABASE_URL": "postgresql://user:pass@ep-demo.neon.tech/neondb?sslmode=require",
+                    "ADMIN_EMAIL": "prodadmin@bookrent.test",
+                    "ADMIN_PASSWORD": "StrongProdPassword!99",
+                },
+                clear=False,
+            ):
+                with patch.object(storage, "_connect", return_value=_SeedFakeConn()):
+                    storage._ensure_postgres_ready()
+        finally:
+            storage.reset_pg_state_cache()
+
+        user_inserts = [params for sql, params in executed if "INSERT INTO users" in sql]
+        rental_inserts = [params for sql, params in executed if "INSERT INTO rentals" in sql]
+        self.assertEqual(len(user_inserts), 1)
+        self.assertEqual(user_inserts[0][2], "prodadmin@bookrent.test")
+        self.assertEqual(len(rental_inserts), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
